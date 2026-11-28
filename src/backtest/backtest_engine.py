@@ -234,7 +234,7 @@ class BacktestEngine:
                 )
 
             step_start = time.perf_counter()
-            portfolio = trading_engine.run(end_time=bar_datetime)
+            portfolio = trading_engine.run(dt=bar_datetime)
             engine_secs += time.perf_counter() - step_start
 
             step_start = time.perf_counter()

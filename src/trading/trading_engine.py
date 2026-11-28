@@ -1,19 +1,14 @@
 from datetime import datetime
 
-import pandas as pd
 from broker.broker_service import BrokerService
-from common.types.market import (
-    MarketAssets,
-    MarketBarPeriod,
-    MarketOrder,
-    MarketPosition,
-)
-from common.types.system import SystemOrder
+from common.types.market import MarketBarPeriod
 from common.util.logger_util import Logger, LogLevel
 from portfolio.portfolio import Portfolio
 from storage.storage_service import StorageService
 from strategy.base_strategy import BaseStrategy
 from trading.handlers.align_data_handler import AlignDataHandler
+from trading.handlers.broker_data_handler import BrokerDataHandler
+from trading.handlers.portfolio_state_handler import PortfolioStateHandler
 from trading.handlers.position_manager import PositionManager
 
 
@@ -41,84 +36,95 @@ class TradingEngine:
             broker=broker_service.broker,
             logger=logger,
         )
-
-    def _get_broker_data(self, end_time: datetime):
-        assets: MarketAssets = self.broker_service.get_assets()
-        positions: list[MarketPosition] = self.broker_service.get_positions()
-        orders: list[MarketOrder] = self.broker_service.get_orders()
-        market_data: pd.DataFrame = self.broker_service.get_market_data(
-            number_of_bars=self.strategy.min_bars_req_for_inds,
-            period=self.period,
-            end_time=end_time,
+        self.broker_data_handler = BrokerDataHandler(
+            broker_service=broker_service,
+            strategy=strategy,
+            period=period,
         )
-        return assets, positions, orders, market_data
-
-    def _get_portfolio_data(self) -> Portfolio | None:
-        return self.storage_service.get_portfolio()
-
-    def _align_portfolio_data(
-        self,
-        portfolio: Portfolio | None,
-        assets: MarketAssets,
-        positions: list[MarketPosition],
-        market_data: pd.DataFrame,
-    ) -> Portfolio:
-        if portfolio is None:
-            portfolio = Portfolio(initial_equity=assets.net_liquidation)
-
-        portfolio = self.align_data_handler.align_campaigns(
-            portfolio=portfolio,
-            market_positions=positions,
-            market_data=market_data,
-        )
-        # Last, so the broker's assets overwrite the cash the portfolio tracked while aligning campaigns
-        portfolio = self.align_data_handler.align_portfolio(
-            portfolio=portfolio, market_assets=assets
-        )
-        return portfolio
-
-    def _create_orders(
-        self, portfolio: Portfolio, market_data: pd.DataFrame
-    ) -> list[SystemOrder]:
-        return self.position_manager.create_system_orders(
-            portfolio=portfolio, market_data=market_data
+        self.portfolio_state_handler = PortfolioStateHandler(
+            align_data_handler=self.align_data_handler,
         )
 
-    def _place_orders(self, system_orders: list[SystemOrder]) -> list:
-        return self.broker_service.place_orders(system_orders)
+    def run(self, dt: datetime | None = None) -> Portfolio:
+        if dt is None:
+            dt = datetime.now()
 
-    def _save_portfolio(self, portfolio: Portfolio) -> None:
-        self.storage_service.save_portfolio(portfolio)
-
-    def run(self, end_time: datetime | None = None) -> Portfolio:
-        if end_time is None:
-            end_time = datetime.now()
-        assets, positions, _, bars = self._get_broker_data(end_time=end_time)
-
-        market_data = self.strategy.prepare_data(bars)
-        portfolio = self._get_portfolio_data()
-        portfolio = self._align_portfolio_data(
-            portfolio,
-            assets,
-            positions,
-            market_data,
-        )
-
-        system_orders = self._create_orders(portfolio, market_data)
-
-        self._place_orders(system_orders)
+        assets, positions, orders, bars = self.broker_data_handler.get_broker_data(dt)
         self.logger.log(
             source="TradingEngine",
-            log_datetime=end_time,
+            log_datetime=dt,
+            log_level=LogLevel.INFO,
+            message="Retrieved broker data",
+            additional_info={
+                "cash available for trading": assets.cash_available_for_trading,
+                "positions count": len(positions),
+                "orders count": len(orders),
+                "bars count": len(bars),
+            },
+        )
+
+        market_data = self.strategy.prepare_data(bars)
+        self.logger.log(
+            source="TradingEngine",
+            log_datetime=dt,
+            log_level=LogLevel.INFO,
+            message="Prepared market data",
+            additional_info={
+                "bars count": len(market_data),
+            },
+        )
+
+        portfolio = self.storage_service.get_portfolio()
+        self.logger.log(
+            source="TradingEngine",
+            log_datetime=dt,
+            log_level=LogLevel.INFO,
+            message="Retrieved portfolio",
+            additional_info={
+                "portfolio": portfolio,
+            },
+        )
+
+        portfolio = self.portfolio_state_handler.align(
+            portfolio=portfolio,
+            assets=assets,
+            positions=positions,
+            market_data=market_data,
+        )
+        self.logger.log(
+            source="TradingEngine",
+            log_datetime=dt,
+            log_level=LogLevel.INFO,
+            message="Aligned portfolio",
+            additional_info={
+                "portfolio": portfolio,
+            },
+        )
+
+        system_orders = self.position_manager.create_system_orders(
+            portfolio=portfolio, market_data=market_data
+        )
+        self.logger.log(
+            source="TradingEngine",
+            log_datetime=dt,
+            log_level=LogLevel.INFO,
+            message="Created system orders",
+            additional_info={"system orders count": len(system_orders)},
+        )
+
+        self.broker_service.place_orders(system_orders)
+        self.logger.log(
+            source="TradingEngine",
+            log_datetime=dt,
             log_level=LogLevel.INFO,
             message="Placed system orders",
             additional_info={"system orders count": len(system_orders)},
         )
 
-        self._save_portfolio(portfolio)
+        self.storage_service.save_portfolio(portfolio)
         self.logger.log(
             source="TradingEngine",
-            log_datetime=end_time,
+            log_datetime=dt,
             log_level=LogLevel.INFO,
             message="Saved portfolio",
             additional_info={"portfolio": portfolio},

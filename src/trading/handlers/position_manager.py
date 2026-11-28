@@ -2,25 +2,39 @@ from datetime import datetime
 
 import pandas as pd
 from broker.client.broker_client import BrokerClient
-from common.types.exception import MyValueError
-from common.types.market import Action, OrderType, TradeType
 from common.types.system import SystemOrder
 from common.types.ticker import Ticker
 from common.util.logger_util import Logger, LogLevel
 from indicator.indicator_types import Indicator
-from portfolio.campaign import Campaign
-from portfolio.leg import Leg
 from portfolio.portfolio import Portfolio
 from strategy.base_strategy import BaseStrategy
+from trading.handlers.entry_handler import EntryHandler
+from trading.handlers.leg_order_handler import LegOrderHandler
+from trading.handlers.mode_handler import ModeHandler
+from trading.handlers.pyramid_handler import PyramidHandler
+from trading.handlers.stop_handler import StopHandler
 
 
 class PositionManager:
+    """Coordinates order creation for new and existing ticker positions."""
+
     def __init__(
         self, strategy: BaseStrategy, broker: BrokerClient, logger: Logger
     ) -> None:
         self.strategy = strategy
         self.broker = broker
         self.logger = logger
+        self.leg_order_handler = LegOrderHandler(strategy=strategy, logger=logger)
+        self.entry_order_handler = EntryHandler(
+            strategy=strategy,
+            leg_order_handler=self.leg_order_handler,
+        )
+        self.mode_handler = ModeHandler(strategy=strategy, logger=logger)
+        self.stop_handler = StopHandler(strategy=strategy)
+        self.pyramid_handler = PyramidHandler(
+            strategy=strategy,
+            leg_order_handler=self.leg_order_handler,
+        )
 
     def create_system_orders(
         self,
@@ -30,16 +44,15 @@ class PositionManager:
         system_orders = []
         for ticker, ticker_data in market_data.groupby(Indicator.TICKER, sort=False):
             bar_data = ticker_data.iloc[-1]
-            ticker_system_orders = self._create_system_orders_for_ticker(
-                bar_datetime=bar_data[Indicator.DATETIME],
-                ticker=ticker,
-                portfolio=portfolio,
-                ticker_data=ticker_data,
-                bar_data=bar_data,
+            system_orders.extend(
+                self._create_system_orders_for_ticker(
+                    bar_datetime=bar_data[Indicator.DATETIME],
+                    ticker=ticker,
+                    portfolio=portfolio,
+                    ticker_data=ticker_data,
+                    bar_data=bar_data,
+                )
             )
-
-            system_orders.extend(ticker_system_orders)
-
         return system_orders
 
     def _create_system_orders_for_ticker(
@@ -63,10 +76,8 @@ class PositionManager:
             )
             return []
 
-        campaign = portfolio.get_open_campaign(ticker=ticker)
-
-        if campaign is None:
-            entry_orders = self._check_for_entry(
+        if portfolio.get_open_campaign(ticker=ticker) is None:
+            return self.entry_order_handler.create(
                 bar_datetime=bar_datetime,
                 portfolio=portfolio,
                 ticker=ticker,
@@ -74,52 +85,13 @@ class PositionManager:
                 bar_data=bar_data,
             )
 
-            return entry_orders
-
-        update_orders = self._manage_existing_campaign(
+        return self._manage_existing_campaign(
             bar_datetime=bar_datetime,
             portfolio=portfolio,
             ticker=ticker,
             ticker_data=ticker_data,
             bar_data=bar_data,
         )
-
-        return update_orders
-
-    def _check_for_entry(
-        self,
-        bar_datetime: datetime,
-        portfolio: Portfolio,
-        ticker: Ticker,
-        ticker_data: pd.DataFrame,
-        bar_data: pd.Series,
-    ) -> list[SystemOrder]:
-        long_signal = self.strategy.get_long_signal(ticker_data=ticker_data)
-        short_signal = self.strategy.get_short_signal(ticker_data=ticker_data)
-
-        if not long_signal and not short_signal:
-            return []
-
-        if long_signal and short_signal:
-            raise MyValueError(
-                "Entry model generated both a long and short signal.",
-                entry_model=self.strategy.entry_model,
-                ticker=ticker,
-                bar_datetime=bar_datetime,
-                long_signal=long_signal,
-                short_signal=short_signal,
-                bar_data=bar_data,
-            )
-
-        leg_order = self._create_leg_order(
-            bar_datetime=bar_datetime,
-            portfolio=portfolio,
-            ticker=ticker,
-            trade_type=TradeType.LONG if long_signal else TradeType.SHORT,
-            bar_data=bar_data,
-        )
-
-        return leg_order
 
     def _manage_existing_campaign(
         self,
@@ -129,7 +101,7 @@ class PositionManager:
         ticker_data: pd.DataFrame,
         bar_data: pd.Series,
     ) -> list[SystemOrder]:
-        self._check_for_mode_change(
+        self.mode_handler.update(
             bar_datetime=bar_datetime,
             portfolio=portfolio,
             ticker=ticker,
@@ -142,206 +114,26 @@ class PositionManager:
             broker=self.broker,
         )
 
-        stop_orders = self._update_trailing_stops(
+        stop_orders = self.stop_handler.create(
             bar_datetime=bar_datetime,
             portfolio=portfolio,
             ticker=ticker,
             bar_data=bar_data,
         )
 
-        pyramid_orders = self._check_for_pyramid_add(
+        pyramid_orders = self.pyramid_handler.create(
             bar_datetime=bar_datetime,
             portfolio=portfolio,
             ticker=ticker,
             bar_data=bar_data,
         )
+        return [*stop_orders, *pyramid_orders]
 
-        system_orders: list[SystemOrder] = []
-        system_orders.extend(stop_orders)
-        system_orders.extend(pyramid_orders)
-
-        return system_orders
-
-    def _check_for_mode_change(
-        self,
-        bar_datetime: datetime,
-        portfolio: Portfolio,
-        ticker: Ticker,
-        ticker_data: pd.DataFrame,
-    ) -> None:
-        campaign = portfolio.get_open_campaign(ticker=ticker)
-
-        if campaign is None:
-            return
-
-        new_mode = self.strategy.get_new_mode(
-            campaign=campaign, ticker_data=ticker_data
-        )
-
-        if new_mode == campaign.mode:
-            return
-
-        self.logger.log(
-            source="PositionManager",
-            log_datetime=bar_datetime,
-            log_level=LogLevel.INFO,
-            message="Changed campaign mode",
-            additional_info={
-                "from": campaign.mode,
-                "to": new_mode,
-                "campaign": campaign,
-            },
-        )
-
-        campaign.change_mode(new_mode=new_mode)
-
-    def _update_trailing_stops(
-        self,
-        bar_datetime: datetime,
-        portfolio: Portfolio,
-        ticker: Ticker,
-        bar_data: pd.Series,
-    ) -> list[SystemOrder]:
-        current_price = bar_data[Indicator.CLOSE]
-        campaign: Campaign = portfolio.get_open_campaign(ticker=ticker)
-
-        if campaign is None:
-            return []
-
-        new_stops: list[float] = self.strategy.get_new_stops(
-            current_price=current_price, campaign=campaign
-        )
-        legs: list[Leg] = campaign.open_legs.copy()
-
-        stop_orders: list[SystemOrder] = []
-
-        for index, leg in enumerate(legs):
-            prev_stop_price = leg.current_stop_price
-            new_stop_price = new_stops[index]
-
-            if prev_stop_price != new_stop_price:
-                leg.move_stop(new_stop_price=new_stops[index])
-
-            # Pending legs have no position to protect yet
-            if leg.is_pending:
-                continue
-
-            stop_order = SystemOrder(
-                ticker=ticker,
-                action=Action.SELL if leg.trade_type == TradeType.LONG else Action.BUY,
-                order_type=OrderType.STP,
-                quantity=leg.current_qty,
-                submitted_dt=bar_datetime,
-                stop_price=new_stop_price,
-            )
-
-            # self.logger.log(
-            #     source="PositionManager",
-            #     log_datetime=bar_datetime,
-            #     log_level=LogLevel.DEBUG,
-            #     message="Created stop order",
-            #     additional_info={"stop_order": stop_order, "leg": leg},
-            # )
-
-            stop_orders.append(stop_order)
-
-        # Submit stop orders for later legs first
-        return list(reversed(stop_orders))
-
-    def _check_for_pyramid_add(
-        self,
-        bar_datetime: datetime,
-        portfolio: Portfolio,
-        ticker: Ticker,
-        bar_data: pd.Series,
-    ) -> list[SystemOrder]:
-        campaign: Campaign = portfolio.get_open_campaign(ticker=ticker)
-
-        if campaign is None or any(leg.is_pending for leg in campaign.open_legs):
-            return []
-
-        should_add_leg = self.strategy.should_pyramid(campaign=campaign)
-
-        if not should_add_leg:
-            return []
-
-        leg_orders = self._create_leg_order(
-            bar_datetime=bar_datetime,
-            portfolio=portfolio,
-            ticker=ticker,
-            trade_type=campaign.trade_type,
-            bar_data=bar_data,
-        )
-
-        return leg_orders
-
-    def _create_leg_order(
-        self,
-        bar_datetime: datetime,
-        portfolio: Portfolio,
-        ticker: Ticker,
-        trade_type: TradeType,
-        bar_data: pd.Series,
-    ) -> list[SystemOrder]:
-        campaign = portfolio.get_open_campaign(ticker=ticker)
-        leg_num = campaign.next_leg_num if campaign is not None else 0
-
-        limit_price = bar_data[Indicator.CLOSE]
-
-        qty = self.strategy.calculate_qty(
-            portfolio=portfolio,
-            bar_data=bar_data,
-            leg_num=leg_num,
-        )
-        qty = round(qty, 3)
-
-        if qty == 0:
-            return []
-
-        r_value = self.strategy.get_r_value(current_bar=bar_data, campaign=campaign)
-        stop_price = (
-            limit_price - r_value
-            if trade_type == TradeType.LONG
-            else limit_price + r_value
-        )
-
-        limit_stop_order = SystemOrder(
-            ticker=ticker,
-            action=Action.BUY if trade_type == TradeType.LONG else Action.SELL,
-            order_type=OrderType.LMT_STP,
-            quantity=qty,
-            submitted_dt=bar_datetime,
-            limit_price=limit_price,
-            stop_price=stop_price,
-        )
-
-        portfolio.create_pending_leg(
-            ticker=ticker,
-            trade_type=trade_type,
-            order_price=limit_price,
-            order_qty=qty,
-            order_datetime=bar_datetime,
-            stop_price=stop_price,
-        )
-
-        self.logger.log(
-            source="PositionManager",
-            log_datetime=bar_datetime,
-            log_level=LogLevel.INFO,
-            message="Created leg limit stop order",
-            additional_info={
-                "leg num": leg_num,
-                "limit_stop_order": limit_stop_order,
-            },
-        )
-
-        return [limit_stop_order]
-
-    def __str__(self):
-        INDENT = "  "
+    def __str__(self) -> str:
+        indent = "  "
         return (
             f"Position Manager (\n"
-            f"{INDENT}Broker Client : {self.broker}\n"
-            f"{INDENT}Strategy      :\n{self.strategy}"
+            f"{indent}Broker Client : {self.broker}\n"
+            f"{indent}Strategy      :\n{self.strategy}"
             f")"
         )
