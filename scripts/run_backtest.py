@@ -1,12 +1,12 @@
 from datetime import datetime
 from pathlib import Path
 
-from clients.broker.tiger_client import TigerClient
-from clients.database.database_client import DatabaseClient
-from custom_types.ticker import Ticker
+from backtest.backtest_engine import BacktestEngine
+from broker.client.tiger_client import TigerClient
+from common.types.ticker import Ticker
+from portfolio.portfolio import Portfolio
+from storage.client.text_client import TextClient
 from strategy.example_strategy import ExampleStrategy
-from system.engine.backtest_engine import BacktestEngine
-from system.portfolio.portfolio import Portfolio
 
 DEFAULT_START_YEAR = 2016
 DEFAULT_INITIAL_EQUITY = 100_000.0
@@ -93,8 +93,10 @@ if __name__ == "__main__":
     broker = TigerClient()
 
     data_dir = Path(__file__).resolve().parents[1] / "data" / "backtest"
-    db_client = DatabaseClient(data_dir=data_dir)
-    market_data = db_client.get_csv_data("source", "tiger_data_edited_with_inds.csv")
+    storage_client = TextClient(data_dir=data_dir)
+    market_data = storage_client.get_csv_data(
+        "source", "tiger_data_edited_with_inds.csv"
+    )
 
     portfolio = Portfolio(initial_equity=initial_equity)
 

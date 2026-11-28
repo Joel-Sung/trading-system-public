@@ -1,8 +1,9 @@
 from abc import ABC, abstractmethod
 
-from custom_types.exception import MyValueError
-from system.portfolio.campaign import Campaign
-from system.portfolio.leg import Leg
+from common.types.exception import MyValueError
+from common.types.market import TradeType
+from portfolio.campaign import Campaign
+from portfolio.leg import Leg
 
 
 class BaseStopModel(ABC):
@@ -21,6 +22,17 @@ class BaseStopModel(ABC):
         if new_stop_price < 0:
             raise MyValueError(
                 "Generated negative stop price.",
+                stop_model=self,
+                new_stop_price=new_stop_price,
+                current_price=current_price,
+                trade_leg=leg,
+            )
+
+        if (leg.trade_type == TradeType.LONG and new_stop_price >= current_price) or (
+            leg.trade_type == TradeType.SHORT and new_stop_price <= current_price
+        ):
+            raise MyValueError(
+                "Generated stop price that exceeds current price.",
                 stop_model=self,
                 new_stop_price=new_stop_price,
                 current_price=current_price,

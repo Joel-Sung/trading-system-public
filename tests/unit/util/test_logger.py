@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime
 
-from util.logger import Logger, LogLevel
+from common.util.logger_util import Logger, LogLevel
 
 
 def test_formats_message_with_additional_info(caplog, logger: Logger):

@@ -69,12 +69,12 @@ flowchart TD
     subgraph BE["BacktestEngine"]
         B1["_preprocess_data()<br/>filter included/excluded tickers (DOW),<br/>format_market_data: sort by datetime"]:::modify
         B2["_get_run_datetimes()<br/>skip first min_bars_req_for_inds-1 bars,<br/>keep bars >= start_date"]:::modify
-        B3["__init__()<br/>build TradingEngine with BrokerService,<br/>Strategy, DatabaseService, Logger"]
+        B3["__init__()<br/>build TradingEngine with BrokerService,<br/>Strategy, StorageService, Logger"]
     end
     subgraph SB["StubBrokerClient"]
         S1["__init__()<br/>split bars per ticker, set cash,<br/>set clock to first run day"]:::modify
     end
-    subgraph SD["StubDatabaseClient + DatabaseService"]
+    subgraph SD["StubStorageService"]
         D1["save_portfolio()<br/>store the starting portfolio in memory"]:::modify
     end
     subgraph TE["TradingEngine"]
@@ -88,7 +88,7 @@ flowchart TD
     PF -->|"starting portfolio"| D1
     B2 -->|"days found, wire up engine"| B3
     S1 -->|"broker client"| B3
-    D1 -->|"database service"| B3
+    D1 -->|"storage service"| B3
     B3 --> T1
 
     classDef modify fill:#ffe3c2,stroke:#d9822b,color:#000
@@ -97,7 +97,7 @@ flowchart TD
 
 ## Level 3b: TradingEngine.run()
 
-One trading day. This is the same code the live application runs, just against the stub broker and stub database.
+One trading day. This is the same code the live application runs, just against the stub broker and stub storage.
 
 ```mermaid
 flowchart TD
@@ -116,7 +116,7 @@ flowchart TD
         G["get_assets / get_positions / get_market_data<br/>(bars never later than the current clock)"]
         PO["place_orders()<br/>add to pending_orders"]:::modify
     end
-    subgraph DS["DatabaseService"]
+    subgraph DS["StorageService"]
         GP["get_portfolio()"]
         SP["save_portfolio()"]:::modify
     end
@@ -302,7 +302,7 @@ flowchart TD
         R1["_save_states()<br/>write the snapshot lists"]
         R2["_evaluate_and_save_evaluation()<br/>evaluate and write the report"]
     end
-    subgraph DB["DatabaseClient (writes to disk)"]
+    subgraph DB["TextClient (writes to disk)"]
         W1["save() + backup()<br/>snaps_portfolio.csv<br/>snaps_campaigns.csv<br/>snaps_legs.csv (sorted by ticker, fill time)"]:::modify
         W2["save() + backup()<br/>snaps_evaluation.txt"]:::modify
     end

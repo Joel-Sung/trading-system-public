@@ -1,10 +1,10 @@
 import pandas as pd
 import pytest
-from custom_types.market import TradeType
-from custom_types.ticker import Ticker
+from backtest.backtest_engine import BacktestEngine
+from common.types.market import TradeType
+from common.types.ticker import Ticker
+from portfolio.portfolio import Portfolio
 from strategy.example_strategy import ExampleStrategy
-from system.engine.backtest_engine import BacktestEngine
-from system.portfolio.portfolio import Portfolio
 
 INITIAL_EQUITY = 100_000.0
 DAYS = pd.bdate_range("2026-01-05", periods=10)
@@ -90,7 +90,7 @@ def test_runs_the_trading_engine_once_for_every_day(engine: BacktestEngine):
 def test_order_placed_on_a_day_fills_on_the_next_day(engine: BacktestEngine):
     engine._run_backtest()
 
-    portfolio = engine.trading_engine.database_service.get_portfolio()
+    portfolio = engine.trading_engine.storage_service.get_portfolio()
     [campaign] = portfolio.closed_trade_campaigns
     [leg] = campaign.closed_legs
     assert campaign.ticker == Ticker.AAPL
@@ -108,7 +108,7 @@ def test_stop_order_closes_the_position_and_the_account_matches_the_portfolio(
     engine._run_backtest()
 
     broker = engine.stub_broker_client
-    portfolio = engine.trading_engine.database_service.get_portfolio()
+    portfolio = engine.trading_engine.storage_service.get_portfolio()
     assert broker.get_positions() == []
     assert broker.get_orders() == []
 
@@ -143,7 +143,7 @@ def test_start_date_only_skips_the_days_but_not_the_history(tmp_path, fee_broker
     assert [s.timestamp for s in snapshots.portfolio_snapshots][1] == DAYS[6]
     # The rolling high of the breakout comes from the days before start_date
     [campaign] = (
-        engine.trading_engine.database_service.get_portfolio().closed_trade_campaigns
+        engine.trading_engine.storage_service.get_portfolio().closed_trade_campaigns
     )
     assert campaign.entry_datetime == ENTRY_DAY
 
@@ -164,7 +164,7 @@ def test_daily_portfolio_is_stored_in_the_stub_without_creating_files(
 ):
     engine._run_backtest()
 
-    assert engine.stub_database_service.get_portfolio() is engine.portfolio
+    assert engine.stub_storage_service.get_portfolio() is engine.portfolio
     assert data_files(tmp_path) == []
 
 
@@ -180,6 +180,11 @@ def test_run_only_stores_the_results_with_the_real_client(
         "snaps_legs.csv",
         "snaps_evaluation.txt",
     }
+    backups = [p for p in data_files(tmp_path) if p.parent.name == "backup"]
+    assert len(backups) == len(stored)
+    assert all(
+        any(name.rsplit(".", 1)[0] in p.name for p in backups) for name in stored
+    )
 
 
 def test_market_data_without_bars_to_run_raises(tmp_path, fee_broker):

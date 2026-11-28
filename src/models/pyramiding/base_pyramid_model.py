@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from system.portfolio.campaign import Campaign
+from portfolio.campaign import Campaign
 
 
 class BasePyramidModel(ABC):

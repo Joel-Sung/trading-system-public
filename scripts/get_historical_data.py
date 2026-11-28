@@ -1,10 +1,10 @@
 import pandas as pd
-from clients.broker.broker_client import BrokerClient
-from clients.broker.broker_service import BrokerService
-from clients.broker.tiger_client import TigerClient
-from clients.database.database_client import DatabaseClient
-from custom_types.market import MarketBarPeriod
-from custom_types.ticker import Ticker
+from broker.broker_service import BrokerService
+from broker.client.broker_client import BrokerClient
+from broker.client.tiger_client import TigerClient
+from common.types.market import MarketBarPeriod
+from common.types.ticker import Ticker
+from storage.client.text_client import TextClient
 
 
 def retrieve_ticker_historical_data(
@@ -18,7 +18,7 @@ def retrieve_ticker_historical_data(
 
 
 def retrieve_historical_data(
-    broker: BrokerClient, db_client: DatabaseClient, overwrite: bool = False
+    broker: BrokerClient, storage_client: TextClient, overwrite: bool = False
 ) -> int:
     # start_date = datetime(2005, 1, 1, tzinfo=ZoneInfo("Asia/Singapore"))
 
@@ -28,7 +28,7 @@ def retrieve_historical_data(
         if ticker not in (Ticker.EQIX, Ticker.KLAC, Ticker.MRVL, Ticker.FXF):
             continue
 
-        ticker_df_exists = db_client.does_raw_data_exist(
+        ticker_df_exists = storage_client.does_raw_data_exist(
             ticker=ticker, client=broker.get_name()
         )
 
@@ -41,7 +41,7 @@ def retrieve_historical_data(
 
         ticker_data_df = retrieve_ticker_historical_data(broker=broker, ticker=ticker)
 
-        db_client.save_raw_data(
+        storage_client.save_raw_data(
             df=ticker_data_df, ticker=ticker, client=broker.get_name()
         )
 
@@ -49,9 +49,11 @@ def retrieve_historical_data(
 
 
 if __name__ == "__main__":
-    db_client = DatabaseClient()
+    storage_client = TextClient()
     broker = TigerClient()
 
     overwrite = False
     # overwrite = True
-    retrieve_historical_data(broker=broker, db_client=db_client, overwrite=overwrite)
+    retrieve_historical_data(
+        broker=broker, storage_client=storage_client, overwrite=overwrite
+    )

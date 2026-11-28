@@ -1,19 +1,19 @@
 from unittest.mock import MagicMock
 
 import pandas as pd
-from custom_types.market import Action, OrderType
-from custom_types.system import SystemOrder
-from custom_types.ticker import Ticker
-from system.engine.trading_engine import TradingEngine
-from system.portfolio.portfolio import Portfolio
-from util.logger import Logger
+from common.types.market import Action, OrderType
+from common.types.system import SystemOrder
+from common.types.ticker import Ticker
+from common.util.logger_util import Logger
+from portfolio.portfolio import Portfolio
+from trading.trading_engine import TradingEngine
 
 
 def make_engine(strategy=None, logger=None) -> TradingEngine:
     return TradingEngine(
         broker_service=MagicMock(),
         strategy=strategy or MagicMock(),
-        database_service=MagicMock(),
+        storage_service=MagicMock(),
         logger=logger,
     )
 
@@ -24,14 +24,14 @@ def test_save_portfolio_delegates_to_database_service():
 
     engine._save_portfolio(portfolio)
 
-    engine.database_service.save_portfolio.assert_called_once_with(portfolio)
+    engine.storage_service.save_portfolio.assert_called_once_with(portfolio)
 
 
 def test_save_portfolio_data_matches_get_portfolio(database_service, add_leg):
     portfolio = Portfolio(initial_equity=10_000.0)
     add_leg(portfolio, Ticker.AAPL)
     engine = make_engine()
-    engine.database_service = database_service
+    engine.storage_service = database_service
 
     engine._save_portfolio(portfolio)
 

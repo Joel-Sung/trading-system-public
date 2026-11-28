@@ -1,9 +1,9 @@
 import pandas as pd
 import pytest
-from custom_types.exception import MyValueError
-from system.indicator.indicator_types import Indicator
-from system.models.entry.example_entry_model import ExampleEntryModel
-from util.trading_util import TICKER_TO_SECTOR
+from common.types.exception import MyValueError
+from common.util.data_util import TICKER_TO_SECTOR
+from indicator.indicator_types import Indicator
+from models.entry.example_entry_model import ExampleEntryModel
 
 
 @pytest.fixture

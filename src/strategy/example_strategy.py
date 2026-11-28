@@ -1,12 +1,12 @@
-from strategy.strategy import Strategy
-from system.models.entry.example_entry_model import ExampleEntryModel
-from system.models.position_sizing.example_sizing_model import ExampleSizingModel
-from system.models.pyramiding.example_pyramid_model import ExamplePyramidModel
-from system.models.risk.example_risk_model import ExampleRiskModel
-from system.models.stops.example_stop_model import ExampleStopModel
+from models.entry.example_entry_model import ExampleEntryModel
+from models.position_sizing.example_sizing_model import ExampleSizingModel
+from models.pyramiding.example_pyramid_model import ExamplePyramidModel
+from models.risk.example_risk_model import ExampleRiskModel
+from models.stops.example_stop_model import ExampleStopModel
+from strategy.base_strategy import BaseStrategy
 
 
-class ExampleStrategy(Strategy):
+class ExampleStrategy(BaseStrategy):
     """A simple rolling high/low breakout strategy built from the example models."""
 
     def __init__(self, lookback_period: int = 20) -> None:

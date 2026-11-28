@@ -3,12 +3,12 @@ from datetime import datetime
 
 import pandas as pd
 import pytest
-from custom_types.market import MarketAssets, MarketPosition, TradeType
-from custom_types.ticker import Ticker
-from system.engine.align_data_handler import AlignDataHandler
-from system.models.risk.example_risk_model import ExampleRiskModel
-from system.portfolio.portfolio import Portfolio
-from util.logger import Logger
+from common.types.market import MarketAssets, MarketPosition, TradeType
+from common.types.ticker import Ticker
+from common.util.logger_util import Logger
+from models.risk.example_risk_model import ExampleRiskModel
+from portfolio.portfolio import Portfolio
+from trading.handlers.align_data_handler import AlignDataHandler
 
 
 class FakeBrokerService:

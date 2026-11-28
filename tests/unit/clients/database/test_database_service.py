@@ -1,13 +1,13 @@
 from datetime import datetime
 
 import pytest
-from clients.database.database_service import DatabaseService
-from custom_types.market import TradeType
-from custom_types.ticker import Ticker
-from system.portfolio.portfolio import Portfolio
+from common.types.market import TradeType
+from common.types.ticker import Ticker
+from portfolio.portfolio import Portfolio
+from storage.storage_service import StorageService
 
 
-def assert_round_trip(database_service: DatabaseService, portfolio: Portfolio):
+def assert_round_trip(database_service: StorageService, portfolio: Portfolio):
     database_service.save_portfolio(portfolio)
 
     retrieved = database_service.get_portfolio()
@@ -17,16 +17,16 @@ def assert_round_trip(database_service: DatabaseService, portfolio: Portfolio):
 
 
 def test_get_portfolio_returns_none_when_nothing_stored(
-    database_service: DatabaseService,
+    database_service: StorageService,
 ):
     assert database_service.get_portfolio() is None
 
 
-def test_empty_portfolio_round_trip(database_service: DatabaseService):
+def test_empty_portfolio_round_trip(database_service: StorageService):
     assert_round_trip(database_service, Portfolio(initial_equity=10_000.0))
 
 
-def test_portfolio_with_custom_cash_round_trip(database_service: DatabaseService):
+def test_portfolio_with_custom_cash_round_trip(database_service: StorageService):
     portfolio = Portfolio(
         initial_equity=10_000.0,
         cash_balance=8_500.5,
@@ -44,7 +44,7 @@ def test_portfolio_with_custom_cash_round_trip(database_service: DatabaseService
     ],
 )
 def test_portfolio_with_open_campaign_round_trip(
-    database_service: DatabaseService, add_leg, trade_type, entry_price, stop_price
+    database_service: StorageService, add_leg, trade_type, entry_price, stop_price
 ):
     portfolio = Portfolio(initial_equity=10_000.0)
     add_leg(
@@ -59,7 +59,7 @@ def test_portfolio_with_open_campaign_round_trip(
 
 
 def test_portfolio_with_multiple_campaigns_and_legs_round_trip(
-    database_service: DatabaseService, add_leg
+    database_service: StorageService, add_leg
 ):
     portfolio = Portfolio(initial_equity=50_000.0)
     add_leg(portfolio, Ticker.AAPL)
@@ -76,7 +76,7 @@ def test_portfolio_with_multiple_campaigns_and_legs_round_trip(
 
 
 def test_portfolio_with_closed_campaign_round_trip(
-    database_service: DatabaseService, add_leg
+    database_service: StorageService, add_leg
 ):
     portfolio = Portfolio(initial_equity=10_000.0)
     add_leg(portfolio, Ticker.AAPL, qty=10.0)
@@ -94,7 +94,7 @@ def test_portfolio_with_closed_campaign_round_trip(
 
 
 def test_save_portfolio_writes_csv_files(
-    database_service: DatabaseService, add_leg, tmp_path
+    database_service: StorageService, add_leg, tmp_path
 ):
     portfolio = Portfolio(initial_equity=10_000.0)
     add_leg(portfolio, Ticker.AAPL)
@@ -102,15 +102,15 @@ def test_save_portfolio_writes_csv_files(
     database_service.save_portfolio(portfolio)
 
     for file_name in (
-        DatabaseService.PORTFOLIO_FILE_NAME,
-        DatabaseService.CAMPAIGN_FILE_NAME,
-        DatabaseService.LEG_FILE_NAME,
+        StorageService.PORTFOLIO_FILE_NAME,
+        StorageService.CAMPAIGN_FILE_NAME,
+        StorageService.LEG_FILE_NAME,
     ):
         assert (tmp_path / file_name).is_file()
 
 
 def test_save_portfolio_overwrites_previous_state(
-    database_service: DatabaseService, add_leg
+    database_service: StorageService, add_leg
 ):
     first = Portfolio(initial_equity=10_000.0)
     add_leg(first, Ticker.AAPL)
@@ -120,3 +120,16 @@ def test_save_portfolio_overwrites_previous_state(
     database_service.save_portfolio(second)
 
     assert database_service.get_portfolio() == second
+
+
+def test_portfolio_round_trip_with_custom_files(
+    database_service: StorageService, add_leg, tmp_path
+):
+    portfolio = Portfolio(initial_equity=10_000.0)
+    add_leg(portfolio, Ticker.AAPL)
+    file_names = ("custom_portfolio.csv", "custom_campaigns.csv", "custom_legs.csv")
+
+    database_service.save_portfolio(portfolio, *file_names)
+
+    assert database_service.get_portfolio(*file_names) == portfolio
+    assert all((tmp_path / name).is_file() for name in file_names)

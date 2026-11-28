@@ -1,13 +1,13 @@
 from datetime import datetime
 
 import pytest
-from clients.database.database_client import DatabaseClient
-from clients.database.database_service import DatabaseService
-from clients.database.stub_database_service import StubDatabaseService
-from custom_types.market import TradeType
-from custom_types.ticker import Ticker
-from system.portfolio.portfolio import Portfolio
-from util.logger import Logger
+from common.types.market import TradeType
+from common.types.ticker import Ticker
+from common.util.logger_util import Logger
+from portfolio.portfolio import Portfolio
+from storage.client.text_client import TextClient
+from storage.storage_service import StorageService
+from storage.stub_database_service import StubStorageService
 
 
 @pytest.fixture
@@ -40,13 +40,13 @@ def fee_broker() -> FakeFeeBroker:
 
 
 @pytest.fixture
-def database_service(tmp_path) -> DatabaseService:
-    return DatabaseService(DatabaseClient(data_dir=str(tmp_path)))
+def database_service(tmp_path) -> StorageService:
+    return StorageService(TextClient(data_dir=tmp_path))
 
 
 @pytest.fixture
-def stub_database_service() -> StubDatabaseService:
-    return StubDatabaseService()
+def stub_database_service() -> StubStorageService:
+    return StubStorageService()
 
 
 @pytest.fixture

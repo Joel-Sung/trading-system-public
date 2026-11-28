@@ -1,8 +1,7 @@
 from abc import ABC, abstractmethod
 
 import pandas as pd
-
-from system.portfolio.campaign import Campaign
+from portfolio.campaign import Campaign
 
 
 class BaseRiskModel(ABC):

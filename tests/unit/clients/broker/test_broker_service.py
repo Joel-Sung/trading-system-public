@@ -3,11 +3,11 @@ from unittest.mock import MagicMock, call
 
 import pandas as pd
 import pytest
-from clients.broker.broker_service import BrokerService
-from custom_types.exception import MyValueError
-from custom_types.market import Action, OrderType
-from custom_types.system import SystemOrder
-from custom_types.ticker import Ticker
+from broker.broker_service import BrokerService
+from common.types.exception import MyValueError
+from common.types.market import Action, OrderType
+from common.types.system import SystemOrder
+from common.types.ticker import Ticker
 
 
 @pytest.fixture
