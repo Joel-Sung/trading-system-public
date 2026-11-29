@@ -366,6 +366,7 @@ class BacktestEngine:
             leg_snapshots=snap_collector.leg_snapshots,
             portfolio_snapshots=snap_collector.portfolio_snapshots,
             backtest_engine=self,
+            campaign_snapshots=snap_collector.campaign_snapshots,
         )
         evaluation_content = evaluator.evaluate()
 

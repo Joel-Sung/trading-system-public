@@ -1,4 +1,9 @@
-from evaluator.evaluation_types import Drawdown, EquityGrowth, GroupMetrics
+from evaluator.evaluation_types import (
+    CampaignPerformance,
+    Drawdown,
+    EquityGrowth,
+    GroupMetrics,
+)
 
 
 def format_evaluation(
@@ -6,33 +11,42 @@ def format_evaluation(
     drawdown: Drawdown,
     desc: str = "",
     group_metrics: dict[str, list[GroupMetrics]] | None = None,
+    campaign_rankings: dict[str, list[tuple[str, CampaignPerformance]]] | None = None,
 ) -> str:
     """Formats evaluation metrics into a human-readable report string."""
     lines: list[str] = []
-    border = "=" * 115
 
     if desc:
-        lines.append(border)
-        lines.append("DESCRIPTION")
-        lines.append(border)
+        lines.append(_format_header("DESCRIPTION"))
         lines.append(f"{desc}\n")
 
-    lines.append(border)
-    lines.append("DRAWDOWN")
-    lines.append(border)
+    lines.append(_format_header("DRAWDOWN"))
     lines.append(f"{drawdown}\n")
 
-    lines.append(border)
-    lines.append("EQUITY GROWTH")
-    lines.append(border)
     lines.append(_format_equity_growth(equity_growth))
 
-    # Group Comparison Tables (e.g. leg number, duration bucket, sector)
+    if campaign_rankings:
+        for title, rankings in campaign_rankings.items():
+            lines.append(_format_campaign_table(title, rankings))
+
     if group_metrics:
         for title, metrics in group_metrics.items():
             lines.append(_format_group_table(title, metrics))
 
     return "\n".join(lines) + "\n"
+
+
+def _format_header(title: str, width: int = 50) -> str:
+    width = max(width, len(title) + 4)
+
+    return "\n".join(
+        [
+            f"+{'-' * (width - 2)}+",
+            f"|{title.center(width - 2)}|",
+            f"+{'-' * (width - 2)}+",
+            "\n",
+        ]
+    )
 
 
 def _format_equity_growth(equity_growth: EquityGrowth) -> str:
@@ -45,7 +59,9 @@ def _format_equity_growth(equity_growth: EquityGrowth) -> str:
         )
         for year, equity in sorted(equity_growth.yearly_equity.items())
     )
+
     return (
+        f"{_format_header('EQUITY GROWTH')}\n"
         f"initial_equity            ($) = {equity_growth.initial_equity:,.2f}\n"
         f"final_equity              ($) = {equity_growth.final_equity:,.2f}\n"
         f"total_percentage_increase (%) = {equity_growth.total_percentage_increase:.2f}\n"
@@ -54,7 +70,33 @@ def _format_equity_growth(equity_growth: EquityGrowth) -> str:
     )
 
 
+def _format_campaign_table(
+    title: str, rankings: list[tuple[str, CampaignPerformance]]
+) -> str:
+    lines = [_format_header(title)]
+
+    header = (
+        f"{'Rank':<18} | {'Campaign ID':<35} | "
+        f"{'Total Profit (R)':>17} | {'Total Profit ($)':>17}"
+    )
+    lines.append(header)
+
+    lines.append("-" * len(header))
+    if not rankings:
+        lines.append("No closed campaigns.")
+    for label, campaign in rankings:
+        lines.append(
+            f"{label:<18} | {campaign.campaign_id:<35} | "
+            f"{campaign.total_profit_in_r:>17,.3f} | {campaign.total_absolute_profit:>17,.3f}"
+        )
+    lines.append("-" * len(header) + "\n")
+
+    return "\n".join(lines)
+
+
 def _format_group_table(title: str, metrics: list[GroupMetrics]) -> str:
+    lines = [_format_header(title)]
+
     header = (
         f"{'Label':<25} | "
         f"{'Expectancy':>10} | {'Opportunity':>11} | "
@@ -62,9 +104,8 @@ def _format_group_table(title: str, metrics: list[GroupMetrics]) -> str:
         f"{'# Long':>8} | {'Long Win (%)':>12} | {'Long Profit ($)':>15} | {'Long Profit (R)':>15} | "
         f"{'# Short':>8} | {'Short Win (%)':>13} | {'Short Profit ($)':>16} | {'Short Profit (R)':>16}"
     )
-    border = "=" * len(header)
-
-    lines = [border, title, f"{border}\n", header, "-" * len(header)]
+    lines.append(header)
+    lines.append("-" * len(header))
 
     for group in metrics:
         total_win_pct = f"{group.total_win_rate * 100:.2f}%"

@@ -1,15 +1,18 @@
 from collections.abc import Callable
 from itertools import pairwise
+from math import ceil
 from typing import TYPE_CHECKING
 
 from common.types.market import TradeType
 from common.types.sector import Sector
 from evaluator.evaluation_formatter import format_evaluation
 from evaluator.evaluation_types import (
+    CampaignPerformance,
     Drawdown,
     EquityGrowth,
     GroupMetrics,
 )
+from portfolio.snapshot.campaign_snapshot import CampaignSnapshot
 from portfolio.snapshot.leg_snapshot import LegSnapshot
 from portfolio.snapshot.portfolio_snapshot import PortfolioSnapshot
 
@@ -23,10 +26,12 @@ class SystemEvaluator:
         leg_snapshots: list[LegSnapshot],
         portfolio_snapshots: list[PortfolioSnapshot],
         backtest_engine: "BacktestEngine",
+        campaign_snapshots: list[CampaignSnapshot],
     ) -> None:
         self.leg_snapshots = leg_snapshots
         self.portfolio_snapshots = portfolio_snapshots
         self.backtest_engine = backtest_engine
+        self.campaign_snapshots = campaign_snapshots
 
     @property
     def duration_years(self) -> float:
@@ -229,6 +234,63 @@ class SystemEvaluator:
             for sector in Sector
         ]
 
+    def _get_campaign_rankings(
+        self,
+    ) -> dict[str, list[tuple[str, CampaignPerformance]]]:
+
+        closed_cam_ids = {snap.campaign_id for snap in self.campaign_snapshots}
+        closed_cams: dict[str, CampaignPerformance] = {}
+        for snap in self.leg_snapshots:
+            if snap.campaign_id not in closed_cam_ids:
+                continue
+
+            if snap.campaign_id not in closed_cams:
+                closed_cams[snap.campaign_id] = CampaignPerformance(
+                    snap.campaign_id,
+                    snap.trade_type,
+                    0.0,
+                    0.0,
+                )
+
+            perf = closed_cams[snap.campaign_id]
+            perf.total_profit_in_r += snap.profit_in_r
+            perf.total_absolute_profit += snap.absolute_profit
+
+        # Round snapshot profits to three decimal places.
+        for perf in closed_cams.values():
+            perf.total_profit_in_r = round(perf.total_profit_in_r, 3)
+            perf.total_absolute_profit = round(perf.total_absolute_profit, 3)
+
+        # Maps title to (label, CampaignPerformance) tuples.
+        rankings: dict[str, list[tuple[str, CampaignPerformance]]] = {}
+        for title, trade_type in (
+            ("ALL CAMPAIGN RANKINGS", None),
+            ("LONG CAMPAIGN RANKINGS", TradeType.LONG),
+            ("SHORT CAMPAIGN RANKINGS", TradeType.SHORT),
+        ):
+            ordered = sorted(
+                (
+                    perf
+                    for perf in closed_cams.values()
+                    if trade_type is None or perf.trade_type == trade_type
+                ),
+                key=lambda campaign: (campaign.total_profit_in_r, campaign.campaign_id),
+            )
+            rankings[title] = (
+                [
+                    ("Least profitable", ordered[0]),
+                    ("10th percentile", ordered[ceil(len(ordered) * 0.10) - 1]),
+                    ("25th percentile", ordered[ceil(len(ordered) * 0.25) - 1]),
+                    ("50th percentile", ordered[ceil(len(ordered) * 0.50) - 1]),
+                    ("75th percentile", ordered[ceil(len(ordered) * 0.75) - 1]),
+                    ("90th percentile", ordered[ceil(len(ordered) * 0.90) - 1]),
+                    ("Most profitable", ordered[-1]),
+                ]
+                if ordered
+                else []
+            )
+        return rankings
+
     def evaluate(self) -> str:
         description = f"Backtest Engine:\n{self.backtest_engine}\n"
 
@@ -247,4 +309,5 @@ class SystemEvaluator:
                 "DURATION BUCKET COMPARISON": self._get_duration_bucket_performance(),
                 "SECTOR COMPARISON": sector_perf,
             },
+            campaign_rankings=self._get_campaign_rankings(),
         )

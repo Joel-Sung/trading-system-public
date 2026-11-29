@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from common.types.market import TradeType
+
 
 @dataclass
 class Expectancy:
@@ -68,6 +70,14 @@ class EquityGrowth:
     avg_annual_percentage_increase: float
     yearly_equity: dict[int, float]
     yearly_percentage_increase: dict[int, float]
+
+
+@dataclass
+class CampaignPerformance:
+    campaign_id: str
+    trade_type: TradeType
+    total_profit_in_r: float
+    total_absolute_profit: float
 
 
 @dataclass

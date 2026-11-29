@@ -171,7 +171,7 @@ def test_daily_portfolio_is_stored_in_the_stub_without_creating_files(
 def test_run_only_stores_the_results_with_the_real_client(
     engine: BacktestEngine, tmp_path
 ):
-    engine.run()
+    snapshots = engine.run()
 
     stored = {p.name for p in data_files(tmp_path) if p.parent.name == "data"}
     assert stored == {
@@ -185,6 +185,12 @@ def test_run_only_stores_the_results_with_the_real_client(
     assert all(
         any(name.rsplit(".", 1)[0] in p.name for p in backups) for name in stored
     )
+    report = (tmp_path / "data" / "snaps_evaluation.txt").read_text()
+    closed_campaign = next(s for s in snapshots.campaign_snapshots if not s.is_open)
+    all_rankings = report.split("ALL CAMPAIGN RANKINGS", 1)[1].split(
+        "LONG CAMPAIGN RANKINGS", 1
+    )[0]
+    assert closed_campaign.campaign_id in all_rankings
 
 
 def test_market_data_without_bars_to_run_raises(tmp_path, fee_broker):
