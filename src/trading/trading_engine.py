@@ -6,10 +6,9 @@ from common.util.logger_util import Logger, LogLevel
 from portfolio.portfolio import Portfolio
 from storage.storage_service import StorageService
 from strategy.base_strategy import BaseStrategy
-from trading.handlers.align_data_handler import AlignDataHandler
-from trading.handlers.broker_data_handler import BrokerDataHandler
-from trading.handlers.portfolio_state_handler import PortfolioStateHandler
-from trading.handlers.position_manager import PositionManager
+from trading.handlers.align.align_handler import AlignHandler
+from trading.handlers.broker.broker_handler import BrokerHandler
+from trading.handlers.orders.order_handler import OrderHandler
 
 
 class TradingEngine:
@@ -26,30 +25,27 @@ class TradingEngine:
         self.period = period
         self.storage_service = storage_service
         self.logger = logger
-        self.align_data_handler = AlignDataHandler(
-            strategy=strategy,
-            broker_service=broker_service,
-            logger=logger,
-        )
-        self.position_manager = PositionManager(
-            strategy=strategy,
-            broker=broker_service.broker,
-            logger=logger,
-        )
-        self.broker_data_handler = BrokerDataHandler(
+        self.broker_handler = BrokerHandler(
             broker_service=broker_service,
             strategy=strategy,
             period=period,
         )
-        self.portfolio_state_handler = PortfolioStateHandler(
-            align_data_handler=self.align_data_handler,
+        self.align_handler = AlignHandler(
+            strategy=strategy,
+            broker_service=broker_service,
+            logger=logger,
+        )
+        self.order_handler = OrderHandler(
+            strategy=strategy,
+            broker=broker_service.broker,
+            logger=logger,
         )
 
     def run(self, dt: datetime | None = None) -> Portfolio:
         if dt is None:
             dt = datetime.now()
 
-        assets, positions, orders, bars = self.broker_data_handler.get_broker_data(dt)
+        assets, positions, orders, bars = self.broker_handler.get_broker_data(dt)
         self.logger.log(
             source="TradingEngine",
             log_datetime=dt,
@@ -85,7 +81,7 @@ class TradingEngine:
             },
         )
 
-        portfolio = self.portfolio_state_handler.align(
+        portfolio = self.align_handler.align(
             portfolio=portfolio,
             assets=assets,
             positions=positions,
@@ -101,7 +97,7 @@ class TradingEngine:
             },
         )
 
-        system_orders = self.position_manager.create_system_orders(
+        system_orders = self.order_handler.create_system_orders(
             portfolio=portfolio, market_data=market_data
         )
         self.logger.log(

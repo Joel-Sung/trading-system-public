@@ -123,7 +123,7 @@ class Portfolio:
 
         leg = Leg(
             campaign_id=campaign.campaign_id,
-            leg_number=campaign.next_leg_num,
+            leg_num=campaign.next_leg_num,
             ticker=ticker,
             trade_type=campaign.trade_type,
             order_price=order_price,

@@ -7,8 +7,8 @@ from common.types.exception import MyValueError
 from common.types.market import TradeType
 from common.types.sector import Sector
 from common.types.ticker import Ticker
-from common.util.datetime_util import format_date
 from common.util.data_util import TICKER_TO_SECTOR
+from common.util.datetime_util import format_date
 from indicator.indicator_types import Indicator
 
 
@@ -17,7 +17,7 @@ class Leg:
         self,
         # Campaign information
         campaign_id: str,
-        leg_number: int,
+        leg_num: int,
         ticker: Ticker,
         trade_type: TradeType,
         # Leg information
@@ -27,9 +27,11 @@ class Leg:
         stop_price: float,
     ) -> None:
         self.campaign_id = campaign_id
-        self.leg_number = leg_number
+        self.leg_num = leg_num
         self.ticker = ticker
         self.trade_type = trade_type
+
+        self.leg_id = f"leg_{ticker}_{leg_num}_{format_date(date=order_datetime)}"
 
         self.order_price = order_price
         self.order_qty = order_qty
@@ -60,7 +62,6 @@ class Leg:
 
         self.is_open = True
         self.sector = TICKER_TO_SECTOR.get(ticker, Sector.UNKNOWN)
-        self.leg_id = f"leg_{ticker}_{leg_number}_{format_date(date=order_datetime)}"
 
         self.exit_datetime = None
         self.avg_exit_price = 0.0
@@ -226,7 +227,7 @@ class Leg:
             f"Leg("
             f"campaign_id={self.campaign_id}, "
             f"leg_id={self.leg_id}, "
-            f"leg_number={self.leg_number}, "
+            f"leg_number={self.leg_num}, "
             f"ticker={self.ticker}, "
             f"sector={self.sector}, "
             f"trade_type={self.trade_type}, "
@@ -265,7 +266,7 @@ class Leg:
         return (
             self.campaign_id == other.campaign_id
             and self.leg_id == other.leg_id
-            and self.leg_number == other.leg_number
+            and self.leg_num == other.leg_num
             and self.ticker == other.ticker
             and self.sector == other.sector
             and self.trade_type == other.trade_type

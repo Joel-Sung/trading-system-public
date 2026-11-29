@@ -11,7 +11,7 @@ from portfolio.portfolio import Portfolio
 from strategy.base_strategy import BaseStrategy
 
 
-class AlignmentHandler:
+class CamAlignmentHandler:
     def __init__(
         self,
         strategy: BaseStrategy,
@@ -33,12 +33,13 @@ class AlignmentHandler:
         for position in market_positions:
             campaign = portfolio.get_open_campaign(ticker=position.ticker)
             latest_bar = get_ticker_latest_bar(market_data, position.ticker)
+
             if latest_bar.empty:
                 self.logger.log(
-                    source="AlignmentHandler",
+                    source="CamAlignmentHandler",
                     log_datetime=bar_datetime,
-                    log_level=LogLevel.WARNING,
-                    message="No market data found",
+                    log_level=LogLevel.ERROR,
+                    message="No market data found for ticker",
                     additional_info={"ticker": position.ticker},
                 )
                 continue
@@ -50,11 +51,11 @@ class AlignmentHandler:
                     latest_bar=latest_bar,
                 )
                 self.logger.log(
-                    source="AlignmentHandler",
+                    source="CamAlignmentHandler",
                     log_datetime=bar_datetime,
-                    log_level=LogLevel.INFO,
-                    message="Created new campaign",
-                    additional_info={"ticker": position.ticker, "leg 0": leg},
+                    log_level=LogLevel.WARNING,
+                    message="Position in broker not tracked. Created new campaign",
+                    additional_info={"leg 0": leg},
                 )
                 continue
 
@@ -84,41 +85,52 @@ class AlignmentHandler:
                     fill_datetime=latest_bar[Indicator.DATETIME],
                     trading_fees=fees,
                 )
+
+                if math.isclose(excess_qty, 0, abs_tol=1e-9):
+                    self.logger.log(
+                        source="CamAlignmentHandler",
+                        log_datetime=bar_datetime,
+                        log_level=LogLevel.INFO,
+                        message="Filled pending legs",
+                        additional_info={
+                            "ticker": position.ticker,
+                            "qty filled": qty_diff,
+                            "excess qty": excess_qty,
+                            "campaign": campaign,
+                        },
+                    )
+                else:
+                    self.logger.log(
+                        source="CamAlignmentHandler",
+                        log_datetime=bar_datetime,
+                        log_level=LogLevel.WARNING,
+                        message="Excess quantity after filling pending legs",
+                        additional_info={
+                            "ticker": position.ticker,
+                            "qty filled": qty_diff,
+                            "excess qty": excess_qty,
+                            "campaign": campaign,
+                        },
+                    )
+
+            else:
+                portfolio.sell_campaign_qty(
+                    campaign=campaign,
+                    qty=qty_diff,
+                    exit_price=latest_bar[Indicator.CLOSE],
+                    exit_datetime=latest_bar[Indicator.DATETIME],
+                )
                 self.logger.log(
-                    source="AlignmentHandler",
+                    source="CamAlignmentHandler",
                     log_datetime=bar_datetime,
-                    log_level=LogLevel.INFO
-                    if math.isclose(excess_qty, 0, abs_tol=1e-9)
-                    else LogLevel.WARNING,
-                    message="Filled pending legs"
-                    if math.isclose(excess_qty, 0, abs_tol=1e-9)
-                    else "Filled pending legs and increased main leg quantity",
+                    log_level=LogLevel.WARNING,
+                    message="Reduced campaign quantity",
                     additional_info={
                         "ticker": position.ticker,
-                        "qty filled": qty_diff,
-                        "excess qty": excess_qty,
-                        "campaign": campaign,
+                        "qty removed": qty_diff,
+                        "main leg": campaign.main_leg,
                     },
                 )
-                continue
-
-            portfolio.sell_campaign_qty(
-                campaign=campaign,
-                qty=qty_diff,
-                exit_price=latest_bar[Indicator.CLOSE],
-                exit_datetime=latest_bar[Indicator.DATETIME],
-            )
-            self.logger.log(
-                source="AlignmentHandler",
-                log_datetime=bar_datetime,
-                log_level=LogLevel.WARNING,
-                message="Reduced campaign quantity",
-                additional_info={
-                    "ticker": position.ticker,
-                    "qty removed": qty_diff,
-                    "main leg": campaign.main_leg,
-                },
-            )
 
         position_tickers = {position.ticker for position in market_positions}
         for campaign in list(portfolio.open_trade_campaigns):
@@ -129,7 +141,7 @@ class AlignmentHandler:
             if math.isclose(campaign.total_qty, 0, abs_tol=1e-9):
                 portfolio.cancel_unfilled_campaign(campaign=campaign)
                 self.logger.log(
-                    source="AlignmentHandler",
+                    source="CamAlignmentHandler",
                     log_datetime=bar_datetime,
                     log_level=LogLevel.INFO,
                     message="Cancelled campaign with unfilled legs",
@@ -144,7 +156,7 @@ class AlignmentHandler:
                 exit_datetime=latest_bar[Indicator.DATETIME],
             )
             self.logger.log(
-                source="AlignmentHandler",
+                source="CamAlignmentHandler",
                 log_datetime=bar_datetime,
                 log_level=LogLevel.INFO,
                 message="Closed campaign",

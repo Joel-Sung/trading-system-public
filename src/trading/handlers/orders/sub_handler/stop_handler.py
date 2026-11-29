@@ -4,6 +4,7 @@ import pandas as pd
 from common.types.market import Action, OrderType, TradeType
 from common.types.system import SystemOrder
 from common.types.ticker import Ticker
+from common.util.logger_util import Logger, LogLevel
 from indicator.indicator_types import Indicator
 from portfolio.campaign import Campaign
 from portfolio.leg import Leg
@@ -12,8 +13,9 @@ from strategy.base_strategy import BaseStrategy
 
 
 class StopHandler:
-    def __init__(self, strategy: BaseStrategy) -> None:
+    def __init__(self, strategy: BaseStrategy, logger: Logger) -> None:
         self.strategy = strategy
+        self.logger = logger
 
     def create(
         self,
@@ -35,8 +37,21 @@ class StopHandler:
         for index, leg in enumerate(legs):
             prev_stop_price = leg.current_stop_price
             new_stop_price = new_stops[index]
+
             if prev_stop_price != new_stop_price:
                 leg.move_stop(new_stop_price=new_stops[index])
+                self.logger.log(
+                    source="StopHandler",
+                    log_datetime=bar_datetime,
+                    log_level=LogLevel.INFO,
+                    message="Moved leg stop",
+                    additional_info={
+                        "prev_stop_price": prev_stop_price,
+                        "new_stop_price": new_stop_price,
+                        "leg": leg,
+                    },
+                )
+
             if leg.is_pending:
                 continue
 

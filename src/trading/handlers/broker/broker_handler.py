@@ -11,7 +11,7 @@ from common.types.market import (
 from strategy.base_strategy import BaseStrategy
 
 
-class BrokerDataHandler:
+class BrokerHandler:
     def __init__(
         self,
         broker_service: BrokerService,
@@ -39,4 +39,3 @@ class BrokerDataHandler:
             end_time=end_time,
         )
         return assets, positions, orders, market_data
-

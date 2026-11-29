@@ -3,19 +3,21 @@ from datetime import datetime
 import pandas as pd
 from common.types.system import SystemOrder
 from common.types.ticker import Ticker
+from common.util.logger_util import Logger
 from portfolio.portfolio import Portfolio
 from strategy.base_strategy import BaseStrategy
-from trading.handlers.leg_order_handler import LegOrderHandler
+from trading.handlers.orders.sub_handler.leg_order_handler import LegOrderHandler
 
 
 class PyramidHandler:
     def __init__(
         self,
         strategy: BaseStrategy,
-        leg_order_handler: LegOrderHandler,
+        logger: Logger,
     ) -> None:
         self.strategy = strategy
-        self.leg_order_handler = leg_order_handler
+        self.logger = logger
+        self.leg_order_handler = LegOrderHandler(strategy=strategy, logger=logger)
 
     def create(
         self,

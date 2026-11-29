@@ -8,8 +8,8 @@ from common.types.market import TradeType
 from common.types.mode import Mode
 from common.types.sector import Sector
 from common.types.ticker import Ticker
-from common.util.datetime_util import format_date
 from common.util.data_util import TICKER_TO_SECTOR
+from common.util.datetime_util import format_date
 from indicator.indicator_types import Indicator
 from portfolio.leg import Leg
 
@@ -28,7 +28,7 @@ class Campaign:
         mode: Mode = Mode.NONE,
     ) -> None:
         self.campaign_id = (
-            f"campaign_{ticker}_{format_date(date=entry_datetime)}"
+            f"cam_{ticker}_{format_date(date=entry_datetime)}"
             if campaign_id is None
             else campaign_id
         )
@@ -56,11 +56,11 @@ class Campaign:
             main_trade_leg = self.open_legs[0] if len(self.open_legs) > 0 else None
         else:
             for leg in self.closed_legs:
-                if leg.leg_number == 0:
+                if leg.leg_num == 0:
                     main_trade_leg = leg
                     break
 
-        if main_trade_leg is not None and main_trade_leg.leg_number != 0:
+        if main_trade_leg is not None and main_trade_leg.leg_num != 0:
             raise MyValueError(
                 "Wrong leg retrieved as main leg for campaign.",
                 main_trade_leg=main_trade_leg,

@@ -61,13 +61,13 @@ def test_create_orders_passes_prepared_bars_to_position_manager(logger: Logger):
         ),
     ]
     engine = make_engine(strategy=strategy, logger=logger)
-    engine.position_manager = MagicMock()
-    engine.position_manager.create_system_orders.return_value = expected_orders
+    engine.order_handler = MagicMock()
+    engine.order_handler.create_system_orders.return_value = expected_orders
 
     orders = engine._create_orders(portfolio, prepared_bars)
 
     assert orders == expected_orders
     strategy.prepare_data.assert_not_called()
-    engine.position_manager.create_system_orders.assert_called_once_with(
+    engine.order_handler.create_system_orders.assert_called_once_with(
         portfolio=portfolio, market_data=prepared_bars
     )

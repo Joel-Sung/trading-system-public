@@ -8,14 +8,13 @@ from common.util.logger_util import Logger, LogLevel
 from indicator.indicator_types import Indicator
 from portfolio.portfolio import Portfolio
 from strategy.base_strategy import BaseStrategy
-from trading.handlers.entry_handler import EntryHandler
-from trading.handlers.leg_order_handler import LegOrderHandler
-from trading.handlers.mode_handler import ModeHandler
-from trading.handlers.pyramid_handler import PyramidHandler
-from trading.handlers.stop_handler import StopHandler
+from trading.handlers.orders.sub_handler.entry_handler import EntryHandler
+from trading.handlers.orders.sub_handler.mode_handler import ModeHandler
+from trading.handlers.orders.sub_handler.pyramid_handler import PyramidHandler
+from trading.handlers.orders.sub_handler.stop_handler import StopHandler
 
 
-class PositionManager:
+class OrderHandler:
     """Coordinates order creation for new and existing ticker positions."""
 
     def __init__(
@@ -24,16 +23,21 @@ class PositionManager:
         self.strategy = strategy
         self.broker = broker
         self.logger = logger
-        self.leg_order_handler = LegOrderHandler(strategy=strategy, logger=logger)
-        self.entry_order_handler = EntryHandler(
+        self.entry_handler = EntryHandler(
             strategy=strategy,
-            leg_order_handler=self.leg_order_handler,
+            logger=logger,
         )
-        self.mode_handler = ModeHandler(strategy=strategy, logger=logger)
-        self.stop_handler = StopHandler(strategy=strategy)
+        self.mode_handler = ModeHandler(
+            strategy=strategy,
+            logger=logger,
+        )
+        self.stop_handler = StopHandler(
+            strategy=strategy,
+            logger=logger,
+        )
         self.pyramid_handler = PyramidHandler(
             strategy=strategy,
-            leg_order_handler=self.leg_order_handler,
+            logger=logger,
         )
 
     def create_system_orders(
@@ -77,7 +81,7 @@ class PositionManager:
             return []
 
         if portfolio.get_open_campaign(ticker=ticker) is None:
-            return self.entry_order_handler.create(
+            return self.entry_handler.create(
                 bar_datetime=bar_datetime,
                 portfolio=portfolio,
                 ticker=ticker,
@@ -101,17 +105,17 @@ class PositionManager:
         ticker_data: pd.DataFrame,
         bar_data: pd.Series,
     ) -> list[SystemOrder]:
+        portfolio.update_with_current_bar(
+            ticker=ticker,
+            current_bar=bar_data,
+            broker=self.broker,
+        )
+
         self.mode_handler.update(
             bar_datetime=bar_datetime,
             portfolio=portfolio,
             ticker=ticker,
             ticker_data=ticker_data,
-        )
-
-        portfolio.update_with_current_bar(
-            ticker=ticker,
-            current_bar=bar_data,
-            broker=self.broker,
         )
 
         stop_orders = self.stop_handler.create(

@@ -8,7 +8,7 @@ from common.types.ticker import Ticker
 from common.util.logger_util import Logger
 from models.risk.example_risk_model import ExampleRiskModel
 from portfolio.portfolio import Portfolio
-from trading.handlers.align_data_handler import AlignDataHandler
+from trading.handlers.align.align_handler import AlignHandler
 
 
 class FakeBrokerService:
@@ -17,8 +17,8 @@ class FakeBrokerService:
 
 
 @pytest.fixture
-def handler(logger: Logger) -> AlignDataHandler:
-    return AlignDataHandler(
+def handler(logger: Logger) -> AlignHandler:
+    return AlignHandler(
         strategy=ExampleRiskModel(risk_percentage=0.02),
         broker_service=FakeBrokerService(),
         logger=logger,
@@ -67,7 +67,7 @@ def make_position(
 
 
 class TestAlignPortfolio:
-    def test_creates_portfolio_from_assets_when_none(self, handler: AlignDataHandler):
+    def test_creates_portfolio_from_assets_when_none(self, handler: AlignHandler):
         assets = MarketAssets(
             net_liquidation=25_000.0,
             cash_balance=20_000.0,
@@ -78,7 +78,7 @@ class TestAlignPortfolio:
             realized_pnl=0.0,
         )
 
-        portfolio: Portfolio = handler.align_portfolio(
+        portfolio: Portfolio = handler._align_portfolio(
             portfolio=None,
             market_assets=assets,
         )
@@ -87,7 +87,7 @@ class TestAlignPortfolio:
         assert portfolio.cash_balance == 20_000.0
         assert portfolio.cash_available_for_trading == 18_000.0
 
-    def test_updates_cash_of_existing_portfolio(self, handler: AlignDataHandler):
+    def test_updates_cash_of_existing_portfolio(self, handler: AlignHandler):
         portfolio = Portfolio(initial_equity=10_000.0)
         assets = MarketAssets(
             net_liquidation=99_999.0,
@@ -99,7 +99,7 @@ class TestAlignPortfolio:
             realized_pnl=0.0,
         )
 
-        result = handler.align_portfolio(portfolio=portfolio, market_assets=assets)
+        result = handler._align_portfolio(portfolio=portfolio, market_assets=assets)
 
         assert result is portfolio
         assert result.initial_equity == 10_000.0
@@ -111,14 +111,14 @@ class TestAlignCampaigns:
     def test_creates_campaign_with_the_latest_market_bar_datetime(
         self, market_data: pd.DataFrame, logger: Logger
     ):
-        handler = AlignDataHandler(
+        handler = AlignHandler(
             strategy=ExampleRiskModel(risk_percentage=0.02),
             broker_service=FakeBrokerService(),
             logger=logger,
         )
         portfolio = Portfolio(initial_equity=10_000.0)
 
-        handler.align_campaigns(
+        handler._align_campaigns(
             portfolio, [make_position(quantity=15.0)], market_data=market_data
         )
 
@@ -128,7 +128,7 @@ class TestAlignCampaigns:
         assert campaign.open_legs[0].fill_datetime == expected_datetime
 
     def test_aligning_portfolio_after_campaigns_restores_broker_cash(
-        self, handler: AlignDataHandler, market_data: pd.DataFrame
+        self, handler: AlignHandler, market_data: pd.DataFrame
     ):
         portfolio = Portfolio(initial_equity=10_000.0)
         assets = MarketAssets(
@@ -141,21 +141,21 @@ class TestAlignCampaigns:
             realized_pnl=0.0,
         )
 
-        handler.align_campaigns(
+        handler._align_campaigns(
             portfolio, [make_position(quantity=15.0)], market_data=market_data
         )
-        handler.align_portfolio(portfolio=portfolio, market_assets=assets)
+        handler._align_portfolio(portfolio=portfolio, market_assets=assets)
 
         assert portfolio.cash_balance == 8_500.0
         assert portfolio.cash_available_for_trading == 8_000.0
 
     def test_closes_campaign_when_the_position_is_gone(
         self,
-        handler: AlignDataHandler,
+        handler: AlignHandler,
         market_data: pd.DataFrame,
         portfolio_with_two_legs: Portfolio,
     ):
-        handler.align_campaigns(portfolio_with_two_legs, [], market_data=market_data)
+        handler._align_campaigns(portfolio_with_two_legs, [], market_data=market_data)
 
         assert portfolio_with_two_legs.open_trade_campaigns == []
         [campaign] = portfolio_with_two_legs.closed_trade_campaigns
@@ -168,13 +168,13 @@ class TestAlignCampaigns:
         ]
 
     def test_closing_campaign_only_affects_tickers_without_a_position(
-        self, handler: AlignDataHandler, market_data: pd.DataFrame, add_leg
+        self, handler: AlignHandler, market_data: pd.DataFrame, add_leg
     ):
         portfolio = Portfolio(initial_equity=10_000.0)
         add_leg(portfolio, Ticker.AAPL, qty=10.0)
         add_leg(portfolio, Ticker.NVDA, qty=5.0, entry_price=200.0, stop_price=190.0)
 
-        handler.align_campaigns(
+        handler._align_campaigns(
             portfolio,
             [make_position(ticker=Ticker.NVDA, quantity=5.0, average_cost=200.0)],
             market_data=market_data,
@@ -184,11 +184,11 @@ class TestAlignCampaigns:
         assert [c.ticker for c in portfolio.closed_trade_campaigns] == [Ticker.AAPL]
 
     def test_creates_campaign_for_untracked_position(
-        self, handler: AlignDataHandler, market_data: pd.DataFrame
+        self, handler: AlignHandler, market_data: pd.DataFrame
     ):
         portfolio = Portfolio(initial_equity=10_000.0)
 
-        handler.align_campaigns(
+        handler._align_campaigns(
             portfolio, [make_position(quantity=15.0)], market_data=market_data
         )
 
@@ -203,7 +203,7 @@ class TestAlignCampaigns:
         assert leg.initial_stop_price == pytest.approx(98.0)
 
     def test_fills_pending_pyramid_leg_before_increasing_main_leg(
-        self, handler: AlignDataHandler, market_data: pd.DataFrame, add_leg
+        self, handler: AlignHandler, market_data: pd.DataFrame, add_leg
     ):
         portfolio = Portfolio(initial_equity=10_000.0)
         add_leg(portfolio, Ticker.AAPL, qty=10.0)
@@ -218,7 +218,7 @@ class TestAlignCampaigns:
         assert pending_leg.pending_qty == 5.0
 
         # 5 filled for the pending leg and 2 extra that is not tied to any order
-        handler.align_campaigns(
+        handler._align_campaigns(
             portfolio,
             [make_position(quantity=17.0, average_cost=105.0)],
             market_data=market_data,
@@ -232,7 +232,7 @@ class TestAlignCampaigns:
         assert campaign.total_qty == 17.0
 
     def test_closing_campaign_drops_its_pending_legs(
-        self, handler: AlignDataHandler, market_data: pd.DataFrame, add_leg
+        self, handler: AlignHandler, market_data: pd.DataFrame, add_leg
     ):
         portfolio = Portfolio(initial_equity=10_000.0)
         add_leg(portfolio, Ticker.AAPL, qty=10.0)
@@ -245,7 +245,7 @@ class TestAlignCampaigns:
             stop_price=100.0,
         )
 
-        handler.align_campaigns(portfolio, [], market_data=market_data)
+        handler._align_campaigns(portfolio, [], market_data=market_data)
 
         assert portfolio.open_trade_campaigns == []
         [campaign] = portfolio.closed_trade_campaigns
@@ -254,7 +254,7 @@ class TestAlignCampaigns:
         assert all(not leg.is_open for leg in campaign.closed_legs)
 
     def test_cancels_campaign_whose_entry_never_filled(
-        self, handler: AlignDataHandler, market_data: pd.DataFrame
+        self, handler: AlignHandler, market_data: pd.DataFrame
     ):
         portfolio = Portfolio(initial_equity=10_000.0)
         portfolio.create_pending_leg(
@@ -266,14 +266,14 @@ class TestAlignCampaigns:
             stop_price=90.0,
         )
 
-        handler.align_campaigns(portfolio, [], market_data=market_data)
+        handler._align_campaigns(portfolio, [], market_data=market_data)
 
         assert portfolio.open_trade_campaigns == []
         assert portfolio.closed_trade_campaigns == []
 
     def test_missing_market_data_logs_warning_without_creating_campaign(
         self,
-        handler: AlignDataHandler,
+        handler: AlignHandler,
         market_data: pd.DataFrame,
         caplog: pytest.LogCaptureFixture,
     ):
@@ -281,18 +281,18 @@ class TestAlignCampaigns:
         position = make_position(ticker=Ticker.MSFT)
 
         with caplog.at_level(logging.WARNING, logger="test"):
-            handler.align_campaigns(portfolio, [position], market_data=market_data)
+            handler._align_campaigns(portfolio, [position], market_data=market_data)
 
         assert "No market data found. ticker: MSFT" in caplog.text
         assert portfolio.open_trade_campaigns == []
 
     def test_matching_quantity_leaves_campaign_unchanged(
         self,
-        handler: AlignDataHandler,
+        handler: AlignHandler,
         market_data: pd.DataFrame,
         portfolio_with_two_legs: Portfolio,
     ):
-        handler.align_campaigns(
+        handler._align_campaigns(
             portfolio_with_two_legs,
             [make_position(quantity=15.0)],
             market_data=market_data,
@@ -304,11 +304,11 @@ class TestAlignCampaigns:
 
     def test_larger_position_adds_qty_to_main_leg(
         self,
-        handler: AlignDataHandler,
+        handler: AlignHandler,
         market_data: pd.DataFrame,
         portfolio_with_two_legs: Portfolio,
     ):
-        handler.align_campaigns(
+        handler._align_campaigns(
             portfolio_with_two_legs,
             [make_position(quantity=18.0)],
             market_data=market_data,
@@ -320,11 +320,11 @@ class TestAlignCampaigns:
 
     def test_smaller_position_reduces_latest_leg_without_closing_it(
         self,
-        handler: AlignDataHandler,
+        handler: AlignHandler,
         market_data: pd.DataFrame,
         portfolio_with_two_legs: Portfolio,
     ):
-        handler.align_campaigns(
+        handler._align_campaigns(
             portfolio_with_two_legs,
             [make_position(quantity=12.0)],
             market_data=market_data,
@@ -337,11 +337,11 @@ class TestAlignCampaigns:
 
     def test_smaller_position_closes_latest_leg_when_qty_reaches_zero(
         self,
-        handler: AlignDataHandler,
+        handler: AlignHandler,
         market_data: pd.DataFrame,
         portfolio_with_two_legs: Portfolio,
     ):
-        handler.align_campaigns(
+        handler._align_campaigns(
             portfolio_with_two_legs,
             [make_position(quantity=10.0)],
             market_data=market_data,
@@ -349,8 +349,8 @@ class TestAlignCampaigns:
 
         campaign = portfolio_with_two_legs.get_open_campaign(Ticker.AAPL)
         assert campaign.total_qty == 10.0
-        assert [leg.leg_number for leg in campaign.open_legs] == [0]
-        assert [leg.leg_number for leg in campaign.closed_legs] == [1]
+        assert [leg.leg_num for leg in campaign.open_legs] == [0]
+        assert [leg.leg_num for leg in campaign.closed_legs] == [1]
         closed_leg = campaign.closed_legs[0]
         assert closed_leg.current_qty == 0
         assert not closed_leg.is_open
@@ -358,11 +358,11 @@ class TestAlignCampaigns:
 
     def test_smaller_position_carries_over_to_previous_leg(
         self,
-        handler: AlignDataHandler,
+        handler: AlignHandler,
         market_data: pd.DataFrame,
         portfolio_with_two_legs: Portfolio,
     ):
-        handler.align_campaigns(
+        handler._align_campaigns(
             portfolio_with_two_legs,
             [make_position(quantity=8.0)],
             market_data=market_data,
@@ -370,8 +370,8 @@ class TestAlignCampaigns:
 
         campaign = portfolio_with_two_legs.get_open_campaign(Ticker.AAPL)
         assert campaign.total_qty == 8.0
-        assert [(leg.leg_number, leg.current_qty) for leg in campaign.open_legs] == [
+        assert [(leg.leg_num, leg.current_qty) for leg in campaign.open_legs] == [
             (0, 8.0)
         ]
-        assert [leg.leg_number for leg in campaign.closed_legs] == [1]
+        assert [leg.leg_num for leg in campaign.closed_legs] == [1]
         assert campaign.is_open

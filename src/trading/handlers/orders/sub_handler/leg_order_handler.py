@@ -50,7 +50,18 @@ class LegOrderHandler:
             limit_price=limit_price,
             stop_price=stop_price,
         )
-        portfolio.create_pending_leg(
+        self.logger.log(
+            source="PositionManager",
+            log_datetime=bar_datetime,
+            log_level=LogLevel.INFO,
+            message="Created leg limit stop order",
+            additional_info={
+                "leg num": leg_num,
+                "limit_stop_order": limit_stop_order,
+            },
+        )
+
+        leg = portfolio.create_pending_leg(
             ticker=ticker,
             trade_type=trade_type,
             order_price=limit_price,
@@ -62,10 +73,8 @@ class LegOrderHandler:
             source="PositionManager",
             log_datetime=bar_datetime,
             log_level=LogLevel.INFO,
-            message="Created leg limit stop order",
-            additional_info={
-                "leg num": leg_num,
-                "limit_stop_order": limit_stop_order,
-            },
+            message="Created pending leg",
+            additional_info={"leg": leg},
         )
+
         return [limit_stop_order]

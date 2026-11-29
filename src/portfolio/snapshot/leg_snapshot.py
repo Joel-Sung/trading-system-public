@@ -63,7 +63,7 @@ class LegSnapshot(Snapshot):
             timestamp=timestamp,
             campaign_id=leg.campaign_id,
             leg_id=leg.leg_id,
-            leg_number=leg.leg_number,
+            leg_number=leg.leg_num,
             ticker=leg.ticker,
             trade_type=leg.trade_type,
             order_datetime=leg.order_datetime,
