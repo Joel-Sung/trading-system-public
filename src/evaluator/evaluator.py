@@ -276,19 +276,22 @@ class SystemEvaluator:
                 ),
                 key=lambda campaign: (campaign.total_profit_in_r, campaign.campaign_id),
             )
-            rankings[title] = (
-                [
-                    ("Least profitable", ordered[0]),
-                    ("10th percentile", ordered[ceil(len(ordered) * 0.10) - 1]),
-                    ("25th percentile", ordered[ceil(len(ordered) * 0.25) - 1]),
-                    ("50th percentile", ordered[ceil(len(ordered) * 0.50) - 1]),
-                    ("75th percentile", ordered[ceil(len(ordered) * 0.75) - 1]),
-                    ("90th percentile", ordered[ceil(len(ordered) * 0.90) - 1]),
-                    ("Most profitable", ordered[-1]),
-                ]
-                if ordered
-                else []
-            )
+            if not ordered:
+                rankings[title] = []
+                continue
+
+            # Nearest-rank percentile: every multiple of 5 from 5 to 95.
+            rankings[title] = [
+                ("Least profitable", ordered[0]),
+                *(
+                    (
+                        f"{percentile}th percentile",
+                        ordered[ceil(len(ordered) * percentile / 100) - 1],
+                    )
+                    for percentile in range(5, 100, 5)
+                ),
+                ("Most profitable", ordered[-1]),
+            ]
         return rankings
 
     def evaluate(self) -> str:
