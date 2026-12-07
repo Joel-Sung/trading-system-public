@@ -1,0 +1,93 @@
+import argparse
+from pathlib import Path
+
+from broker.broker_service import BrokerService
+from broker.client.tiger_client import TigerClient
+from common.util.datetime_util import format_dt, get_current_dt
+from common.util.logger_util import Logger
+from storage.client.text_client import TextClient
+from storage.storage_service import StorageService
+from strategy.base_strategy import BaseStrategy
+from strategy.example_strategy import ExampleStrategy
+from trading.trading_engine import TradingEngine
+
+STRATEGIES: dict[str, type[BaseStrategy]] = {
+    "Example": ExampleStrategy,
+}
+DIVIDER = "=" * 75
+
+
+def resolve_strategy_name(raw: str) -> str | None:
+    """Matches a strategy name (case-insensitive) or its list number."""
+    raw = raw.strip()
+    names = list(STRATEGIES)
+    if raw.isdigit() and 1 <= int(raw) <= len(names):
+        return names[int(raw) - 1]
+    for name in names:
+        if name.lower() == raw.lower():
+            return name
+    return None
+
+
+def parse_strategy_name(raw: str) -> str:
+    name = resolve_strategy_name(raw)
+    if name is None:
+        raise argparse.ArgumentTypeError(
+            f"unknown strategy '{raw}' (choose from: {', '.join(STRATEGIES)})"
+        )
+    return name
+
+
+def prompt_strategy_name() -> str:
+    print(DIVIDER)
+    print("Enter strategy option:")
+    for i, name in enumerate(STRATEGIES, start=1):
+        print(f"  [{i}] {name}")
+    while True:
+        name = resolve_strategy_name(input("Strategy number or name: "))
+        if name is not None:
+            return name
+        print(f"Please enter a number between 1 and {len(STRATEGIES)} or a name.")
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Run the trading engine once on the latest bars."
+    )
+    parser.add_argument(
+        "--strategy",
+        type=parse_strategy_name,
+        help=f"Strategy to run ({', '.join(STRATEGIES)}). Prompted if omitted.",
+    )
+    return parser.parse_args()
+
+
+if __name__ == "__main__":
+    args = parse_args()
+    strategy_name = args.strategy or prompt_strategy_name()
+    strategy = STRATEGIES[strategy_name]()
+
+    print(DIVIDER)
+    print(f"Running trading engine with strategy: {strategy_name}")
+
+    project_root = Path(__file__).resolve().parents[1]
+    data_dir = project_root / "data" / "trading"
+    log_dir = project_root / "logs"
+
+    broker_service = BrokerService(TigerClient())
+    storage_service = StorageService(TextClient(data_dir=data_dir))
+    logger = Logger(
+        system_name="trading",
+        log_file_path=str(
+            log_dir / f"trading.log.{format_dt(dt=get_current_dt())}.txt"
+        ),
+    )
+
+    TradingEngine(
+        broker_service=broker_service,
+        strategy=strategy,
+        storage_service=storage_service,
+        logger=logger,
+    ).run()
+
+    print("Trading engine run complete.")
