@@ -1,8 +1,12 @@
 import os
+from collections.abc import Callable
 from datetime import datetime
+from functools import wraps
+from typing import ParamSpec, TypeVar
 
 import pandas as pd
 from broker.client.broker_client import BrokerClient
+from common.types.exception import APIRateLimitExceededError
 from common.types.market import (
     Action,
     MarketAssets,
@@ -14,6 +18,7 @@ from common.types.market import (
 from common.types.ticker import Ticker
 from dotenv import load_dotenv
 from tigeropen.common.consts import BarPeriod
+from tigeropen.common.exceptions import ApiException
 from tigeropen.common.util.contract_utils import stock_contract
 from tigeropen.common.util.order_utils import (
     limit_order,
@@ -32,6 +37,25 @@ from tigeropen.trade.trade_client import (
     Position,
     TradeClient,
 )
+
+P = ParamSpec("P")
+R = TypeVar("R")
+
+
+def _raises_rate_limit_error(func: Callable[P, R]) -> Callable[P, R]:
+    """Converts Tiger's rate limit ApiException into APIRateLimitExceededError."""
+
+    @wraps(func)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return func(*args, **kwargs)
+        except ApiException as error:
+            # e.g. "code=4 msg=5:rate limit error(current limiting interface:kline, ...)"
+            if "rate limit" in str(error.msg).lower():
+                raise APIRateLimitExceededError(str(error)) from error
+            raise
+
+    return wrapper
 
 
 class TigerClient(BrokerClient):
@@ -93,6 +117,7 @@ class TigerClient(BrokerClient):
         usd_annual_rate = 0.048
         return (margin_amount * usd_annual_rate / 360) * duration_days
 
+    @_raises_rate_limit_error
     def get_assets(self) -> MarketAssets:
         assets: PortfolioAccount = self.trade_client.get_prime_assets(
             account=self.account
@@ -114,6 +139,7 @@ class TigerClient(BrokerClient):
             realized_pnl=segment.realized_pl,
         )
 
+    @_raises_rate_limit_error
     def get_positions(self) -> list[MarketPosition]:
         positions: list[Position] = self.trade_client.get_positions()
 
@@ -138,6 +164,7 @@ class TigerClient(BrokerClient):
 
         return my_positions
 
+    @_raises_rate_limit_error
     def get_orders(self) -> list[MarketOrder]:
         # Order documentation: https://docs-en.itigerup.com/docs/appendix-object-detail#order
         orders: list[Order] = self.trade_client.get_orders()
@@ -190,6 +217,7 @@ class TigerClient(BrokerClient):
 
         return market_orders
 
+    @_raises_rate_limit_error
     def place_limit_order(
         self, ticker: Ticker, quantity: int, action: Action, limit_price: float
     ):
@@ -205,6 +233,7 @@ class TigerClient(BrokerClient):
 
         return self.trade_client.place_order(order)
 
+    @_raises_rate_limit_error
     def place_stop_order(
         self, ticker: Ticker, quantity: int, action: Action, stop_price: float
     ):
@@ -221,6 +250,7 @@ class TigerClient(BrokerClient):
 
         return self.trade_client.place_order(order)
 
+    @_raises_rate_limit_error
     def place_limit_stop_order(
         self,
         ticker: Ticker,
@@ -243,6 +273,7 @@ class TigerClient(BrokerClient):
 
         return self.trade_client.place_order(order)
 
+    @_raises_rate_limit_error
     def get_market_data(
         self,
         ticker: Ticker,

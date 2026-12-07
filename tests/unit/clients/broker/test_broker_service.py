@@ -4,10 +4,11 @@ from unittest.mock import MagicMock, call
 import pandas as pd
 import pytest
 from broker.broker_service import BrokerService
-from common.types.exception import MyValueError
+from common.types.exception import APIRateLimitExceededError, MyValueError
 from common.types.market import Action, OrderType
 from common.types.system import SystemOrder
 from common.types.ticker import Ticker
+from common.util.broker_util import DEFAULT_RATE_LIMIT_RETRIES
 
 
 @pytest.fixture
@@ -108,6 +109,57 @@ class TestPlaceOrders:
             service.place_orders([unsupported])
 
         assert broker.method_calls == []
+
+
+class TestRateLimitRetry:
+    @pytest.fixture(autouse=True)
+    def sleep_mock(self, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+        mock = MagicMock()
+        monkeypatch.setattr("common.util.broker_util.sleep", mock)
+        return mock
+
+    def test_retries_a_rate_limited_call_after_the_default_delay(
+        self, service: BrokerService, broker: MagicMock, sleep_mock: MagicMock
+    ):
+        broker.get_positions.side_effect = [APIRateLimitExceededError(), ["position"]]
+
+        assert service.get_positions() == ["position"]
+        sleep_mock.assert_called_once_with(60.0)
+
+    def test_waits_for_the_retry_after_given_by_the_broker(
+        self, service: BrokerService, broker: MagicMock, sleep_mock: MagicMock
+    ):
+        broker.get_orders.side_effect = [
+            APIRateLimitExceededError(retry_after=7),
+            [],
+        ]
+
+        service.get_orders()
+
+        sleep_mock.assert_called_once_with(7)
+
+    def test_gives_up_after_the_last_attempt(
+        self, service: BrokerService, broker: MagicMock, sleep_mock: MagicMock
+    ):
+        broker.get_assets.side_effect = APIRateLimitExceededError()
+
+        with pytest.raises(APIRateLimitExceededError):
+            service.get_assets()
+
+        assert broker.get_assets.call_count == DEFAULT_RATE_LIMIT_RETRIES
+        assert sleep_mock.call_count == DEFAULT_RATE_LIMIT_RETRIES - 1
+
+    def test_retries_order_placement(
+        self, service: BrokerService, broker: MagicMock, sleep_mock: MagicMock
+    ):
+        broker.place_stop_order.side_effect = [APIRateLimitExceededError(), "id"]
+
+        result = service.place_stop_order(
+            ticker=Ticker.AAPL, quantity=1, action=Action.SELL, stop_price=1.0
+        )
+
+        assert result == "id"
+        assert broker.place_stop_order.call_count == 2
 
 
 class TestGetMarketData:

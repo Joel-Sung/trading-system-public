@@ -19,7 +19,15 @@ class MyValueError(ValueError):
 
 
 class APIRateLimitExceededError(Exception):
-    """Raised when a broker API rate limit has been exceeded."""
+    """
+    Raised when a broker API rate limit has been exceeded.
+    retry_after is the seconds to wait before retrying, if the broker tells us.
+    """
 
-    def __init__(self, message: str = "Broker API rate limit exceeded."):
+    def __init__(
+        self,
+        message: str = "Broker API rate limit exceeded.",
+        retry_after: float | None = None,
+    ):
         super().__init__(message)
+        self.retry_after = retry_after

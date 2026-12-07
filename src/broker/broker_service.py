@@ -1,5 +1,7 @@
 import math
+from collections.abc import Callable
 from datetime import datetime, timedelta
+from typing import TypeVar
 
 import pandas as pd
 from broker.client.broker_client import BrokerClient
@@ -16,6 +18,8 @@ from common.types.market import (
 from common.types.system import SystemOrder
 from common.types.ticker import Ticker
 from common.util.broker_util import retry_on_rate_limit
+
+T = TypeVar("T")
 
 _ORDER_TYPES = {
     OrderType.LMT,
@@ -40,14 +44,19 @@ class BrokerService:
     def get_name(self) -> str:
         return self.broker.get_name()
 
+    @staticmethod
+    def _call(func: Callable[[], T]) -> T:
+        """Runs a single broker API call, retrying when the broker rate limits it."""
+        return retry_on_rate_limit(func)
+
     def get_assets(self) -> MarketAssets:
-        return self.broker.get_assets()
+        return self._call(self.broker.get_assets)
 
     def get_positions(self) -> list[MarketPosition]:
-        return self.broker.get_positions()
+        return self._call(self.broker.get_positions)
 
     def get_orders(self) -> list[MarketOrder]:
-        return self.broker.get_orders()
+        return self._call(self.broker.get_orders)
 
     def get_trading_fees(
         self, shares: float, price: float, trade_type: TradeType
@@ -59,21 +68,25 @@ class BrokerService:
     def place_limit_order(
         self, ticker: Ticker, quantity: int, action: Action, limit_price: float
     ):
-        return self.broker.place_limit_order(
-            ticker=ticker,
-            quantity=quantity,
-            action=action,
-            limit_price=limit_price,
+        return self._call(
+            lambda: self.broker.place_limit_order(
+                ticker=ticker,
+                quantity=quantity,
+                action=action,
+                limit_price=limit_price,
+            )
         )
 
     def place_stop_order(
         self, ticker: Ticker, quantity: int, action: Action, stop_price: float
     ):
-        return self.broker.place_stop_order(
-            ticker=ticker,
-            quantity=quantity,
-            action=action,
-            stop_price=stop_price,
+        return self._call(
+            lambda: self.broker.place_stop_order(
+                ticker=ticker,
+                quantity=quantity,
+                action=action,
+                stop_price=stop_price,
+            )
         )
 
     def place_limit_stop_order(
@@ -84,12 +97,14 @@ class BrokerService:
         limit_price: float,
         stop_price: float,
     ):
-        return self.broker.place_limit_stop_order(
-            ticker=ticker,
-            quantity=quantity,
-            action=action,
-            limit_price=limit_price,
-            stop_price=stop_price,
+        return self._call(
+            lambda: self.broker.place_limit_stop_order(
+                ticker=ticker,
+                quantity=quantity,
+                action=action,
+                limit_price=limit_price,
+                stop_price=stop_price,
+            )
         )
 
     def _place_order(self, order: SystemOrder) -> None:
@@ -139,15 +154,14 @@ class BrokerService:
         The broker returns trading days only, sorted by datetime and without
         duplicates, so no further cleaning is needed.
         """
-        data = retry_on_rate_limit(
+        data = self._call(
             lambda: self.broker.get_market_data(
                 ticker=ticker,
                 begin_time=end_time
                 - timedelta(days=self._calendar_days_for_bars(lookback_period)),
                 end_time=end_time,
                 period=period,
-            ),
-            retries=5,
+            )
         )
 
         return data.tail(lookback_period)
