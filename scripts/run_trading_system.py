@@ -3,6 +3,7 @@ from pathlib import Path
 
 from broker.broker_service import BrokerService
 from broker.client.tiger_client import TigerClient
+from common.types.ticker import Ticker
 from common.util.datetime_util import format_dt, get_current_dt
 from common.util.logger_util import Logger
 from storage.client.text_client import TextClient
@@ -15,6 +16,7 @@ STRATEGIES: dict[str, type[BaseStrategy]] = {
     "Example": ExampleStrategy,
 }
 DIVIDER = "=" * 75
+TEST_TICKER_FILTER = [Ticker.AAPL]
 
 
 def resolve_strategy_name(raw: str) -> str | None:
@@ -59,6 +61,11 @@ def parse_args() -> argparse.Namespace:
         type=parse_strategy_name,
         help=f"Strategy to run ({', '.join(STRATEGIES)}). Prompted if omitted.",
     )
+    parser.add_argument(
+        "--test",
+        action="store_true",
+        help="Test mode: only run the trading engine on AAPL.",
+    )
     return parser.parse_args()
 
 
@@ -69,12 +76,16 @@ if __name__ == "__main__":
 
     print(DIVIDER)
     print(f"Running trading engine with strategy: {strategy_name}")
+    if args.test:
+        print(f"Test mode: tickers limited to {', '.join(TEST_TICKER_FILTER)}")
 
     project_root = Path(__file__).resolve().parents[1]
     data_dir = project_root / "data" / "trading"
     log_dir = project_root / "logs"
 
-    broker_service = BrokerService(TigerClient())
+    broker_service = BrokerService(
+        TigerClient(), ticker_filter=TEST_TICKER_FILTER if args.test else None
+    )
     storage_service = StorageService(TextClient(data_dir=data_dir))
     logger = Logger(
         system_name="trading",

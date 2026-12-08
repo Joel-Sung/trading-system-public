@@ -1,7 +1,9 @@
 import pandas as pd
+from common.types.exception import MyValueError
 from common.types.mode import Mode
 from common.types.sector import Sector
 from common.types.ticker import Ticker
+from indicator.indicator_builder import IndicatorBuilder
 from indicator.indicator_types import Indicator
 from models.entry.base_entry_model import BaseEntryModel
 from models.position_sizing.base_sizing_model import BaseSizingModel
@@ -10,6 +12,15 @@ from models.risk.base_risk_model import BaseRiskModel
 from models.stops.base_stop_model import BaseStopModel
 from portfolio.campaign import Campaign
 from portfolio.portfolio import Portfolio
+
+REQUIRED_MARKET_DATA_COLS = [
+    Indicator.TICKER,
+    Indicator.DATETIME,
+    Indicator.OPEN,
+    Indicator.HIGH,
+    Indicator.LOW,
+    Indicator.CLOSE,
+]
 
 
 class BaseStrategy:
@@ -49,6 +60,26 @@ class BaseStrategy:
         return self.entry_model.min_bars_req_for_signals
 
     def prepare_data(self, data: pd.DataFrame) -> pd.DataFrame:
+        """
+        The single place market data is validated and prepared for the models:
+        raises if the ticker, datetime or OHLC columns are missing, adds the
+        sector if missing, applies the ticker and sector filters, then lets
+        the entry model add its indicators.
+        """
+        missing_cols = [
+            col for col in REQUIRED_MARKET_DATA_COLS if col not in data.columns
+        ]
+        if missing_cols:
+            raise MyValueError(
+                "Market data is missing required columns",
+                missing_cols=[str(col) for col in missing_cols],
+                required_cols=[str(col) for col in REQUIRED_MARKET_DATA_COLS],
+                columns=list(data.columns),
+            )
+
+        if Indicator.SECTOR not in data.columns:
+            data = IndicatorBuilder(data).add_sector().get_df()
+
         if self.ticker_targets is not None and len(self.ticker_targets) > 0:
             data = data[data[Indicator.TICKER].isin(self.ticker_targets)]
 

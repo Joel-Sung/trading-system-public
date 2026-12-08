@@ -38,8 +38,11 @@ class BrokerService:
     def __init__(
         self,
         broker: BrokerClient,
+        ticker_filter: list[Ticker] | None = None,
     ):
+        """ticker_filter limits the tickers market data is retrieved for, defaulting to all."""
         self.broker = broker
+        self.ticker_filter = list(ticker_filter) if ticker_filter else list(Ticker)
 
     def get_name(self) -> str:
         return self.broker.get_name()
@@ -178,11 +181,10 @@ class BrokerService:
         period: MarketBarPeriod = MarketBarPeriod.DAY,
     ) -> pd.DataFrame:
         """
-        Retrieves market data of all tickers as a single DataFrame,
-        tagged with each ticker's sector.
+        Retrieves market data of the tickers in the ticker filter as a single DataFrame.
         """
         ticker_dfs: list[pd.DataFrame] = []
-        for ticker in Ticker:
+        for ticker in self.ticker_filter:
             ticker_df = self._get_market_data_for_ticker(
                 ticker=ticker,
                 lookback_period=number_of_bars,

@@ -3,7 +3,8 @@ from typing import Self
 import numpy as np
 import pandas as pd
 from common.types.exception import MyValueError
-from common.util.data_util import does_df_contain_cols
+from common.types.sector import Sector
+from common.util.data_util import TICKER_TO_SECTOR, does_df_contain_cols
 from indicator.indicator_types import Indicator
 
 
@@ -30,6 +31,14 @@ class IndicatorBuilder:
 
     def get_df(self) -> pd.DataFrame:
         return self.df
+
+    def add_sector(self) -> Self:
+        self._check_contains_required_cols(Indicator.SECTOR, [Indicator.TICKER])
+
+        self.df[Indicator.SECTOR] = (
+            self.df[Indicator.TICKER].map(TICKER_TO_SECTOR).fillna(Sector.UNKNOWN)
+        )
+        return self
 
     def add_rolling_high(self, period: int) -> Self:
         self._check_contains_required_cols(Indicator.ROLLING_HIGH, [Indicator.HIGH])

@@ -163,6 +163,16 @@ class TestRateLimitRetry:
 
 
 class TestGetMarketData:
+    def test_only_retrieves_the_tickers_in_the_ticker_filter(self, broker: MagicMock):
+        broker.get_market_data.return_value = pd.DataFrame()
+        service = BrokerService(broker, ticker_filter=[Ticker.AAPL])
+
+        service.get_market_data(number_of_bars=5, end_time=datetime(2016, 3, 1))
+
+        assert [
+            c.kwargs["ticker"] for c in broker.get_market_data.call_args_list
+        ] == [Ticker.AAPL]
+
     def test_walks_back_from_the_given_clock_instead_of_the_real_time(
         self, broker: MagicMock
     ):
