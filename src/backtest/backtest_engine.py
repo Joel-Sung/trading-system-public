@@ -115,7 +115,7 @@ class BacktestEngine:
         self.stub_storage_service.save_portfolio(self.portfolio)
 
         self.trading_engine: TradingEngine = TradingEngine(
-            broker_service=BrokerService(self.stub_broker_client),
+            broker_service=BrokerService(self.stub_broker_client, logger=self.logger),
             strategy=self.strategy,
             storage_service=self.stub_storage_service,
             logger=self.logger,

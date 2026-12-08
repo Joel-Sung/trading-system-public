@@ -121,10 +121,10 @@ def test_save_portfolio_stores_child_counts_only(
 
     portfolio_row = pd.read_csv(tmp_path / StorageService.PORTFOLIO_FILE_NAME).iloc[0]
     campaign_row = pd.read_csv(tmp_path / StorageService.CAMPAIGN_FILE_NAME).iloc[0]
-    assert portfolio_row["open_trade_campaigns"] == 1
-    assert portfolio_row["closed_trade_campaigns"] == 0
-    assert campaign_row["open_legs"] == 2
-    assert campaign_row["closed_legs"] == 0
+    assert portfolio_row["open_trade_campaigns"] == "[1]"
+    assert portfolio_row["closed_trade_campaigns"] == "[0]"
+    assert campaign_row["open_legs"] == "[2]"
+    assert campaign_row["closed_legs"] == "[0]"
 
 
 def test_save_portfolio_overwrites_previous_state(

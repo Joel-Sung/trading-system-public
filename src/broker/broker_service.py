@@ -18,14 +18,10 @@ from common.types.market import (
 from common.types.system import SystemOrder
 from common.types.ticker import Ticker
 from common.util.broker_util import retry_on_rate_limit
+from common.util.datetime_util import get_current_dt
+from common.util.logger_util import Logger, LogLevel
 
 T = TypeVar("T")
-
-_ORDER_TYPES = {
-    OrderType.LMT,
-    OrderType.STP,
-    OrderType.LMT_STP,
-}
 
 
 class BrokerService:
@@ -39,27 +35,42 @@ class BrokerService:
         self,
         broker: BrokerClient,
         ticker_filter: list[Ticker] | None = None,
+        logger: Logger | None = None,
     ):
-        """ticker_filter limits the tickers market data is retrieved for, defaulting to all."""
+        """
+        ticker_filter limits the tickers market data is retrieved for, defaulting to all.
+        logger logs every broker API call and rate limit retry.
+        """
         self.broker = broker
         self.ticker_filter = list(ticker_filter) if ticker_filter else list(Ticker)
+        self.logger = logger
 
     def get_name(self) -> str:
         return self.broker.get_name()
 
-    @staticmethod
-    def _call(func: Callable[[], T]) -> T:
-        """Runs a single broker API call, retrying when the broker rate limits it."""
-        return retry_on_rate_limit(func)
+    def _call(self, api_name: str, func: Callable[[], T], **params) -> T:
+        """
+        Logs and runs a single broker API call, retrying when the broker rate limits it.
+        params are the call's arguments, only used for logging.
+        """
+        if self.logger is not None:
+            self.logger.log(
+                source="BrokerService",
+                log_datetime=get_current_dt(),
+                log_level=LogLevel.INFO,
+                message="Calling broker API",
+                additional_info={"api": api_name, **params},
+            )
+        return retry_on_rate_limit(func, logger=self.logger)
 
     def get_assets(self) -> MarketAssets:
-        return self._call(self.broker.get_assets)
+        return self._call("get_assets", self.broker.get_assets)
 
     def get_positions(self) -> list[MarketPosition]:
-        return self._call(self.broker.get_positions)
+        return self._call("get_positions", self.broker.get_positions)
 
     def get_orders(self) -> list[MarketOrder]:
-        return self._call(self.broker.get_orders)
+        return self._call("get_orders", self.broker.get_orders)
 
     def get_trading_fees(
         self, shares: float, price: float, trade_type: TradeType
@@ -72,24 +83,34 @@ class BrokerService:
         self, ticker: Ticker, quantity: int, action: Action, limit_price: float
     ):
         return self._call(
+            "place_limit_order",
             lambda: self.broker.place_limit_order(
                 ticker=ticker,
                 quantity=quantity,
                 action=action,
                 limit_price=limit_price,
-            )
+            ),
+            ticker=ticker,
+            quantity=quantity,
+            action=action,
+            limit_price=limit_price,
         )
 
     def place_stop_order(
         self, ticker: Ticker, quantity: int, action: Action, stop_price: float
     ):
         return self._call(
+            "place_stop_order",
             lambda: self.broker.place_stop_order(
                 ticker=ticker,
                 quantity=quantity,
                 action=action,
                 stop_price=stop_price,
-            )
+            ),
+            ticker=ticker,
+            quantity=quantity,
+            action=action,
+            stop_price=stop_price,
         )
 
     def place_limit_stop_order(
@@ -101,13 +122,19 @@ class BrokerService:
         stop_price: float,
     ):
         return self._call(
+            "place_limit_stop_order",
             lambda: self.broker.place_limit_stop_order(
                 ticker=ticker,
                 quantity=quantity,
                 action=action,
                 limit_price=limit_price,
                 stop_price=stop_price,
-            )
+            ),
+            ticker=ticker,
+            quantity=quantity,
+            action=action,
+            limit_price=limit_price,
+            stop_price=stop_price,
         )
 
     def _place_order(self, order: SystemOrder) -> None:
@@ -157,14 +184,21 @@ class BrokerService:
         The broker returns trading days only, sorted by datetime and without
         duplicates, so no further cleaning is needed.
         """
+        begin_time = end_time - timedelta(
+            days=self._calendar_days_for_bars(lookback_period)
+        )
         data = self._call(
+            "get_market_data",
             lambda: self.broker.get_market_data(
                 ticker=ticker,
-                begin_time=end_time
-                - timedelta(days=self._calendar_days_for_bars(lookback_period)),
+                begin_time=begin_time,
                 end_time=end_time,
                 period=period,
-            )
+            ),
+            ticker=ticker,
+            begin_time=begin_time,
+            end_time=end_time,
+            period=period,
         )
 
         return data.tail(lookback_period)

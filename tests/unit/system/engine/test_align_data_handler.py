@@ -271,7 +271,7 @@ class TestAlignCampaigns:
         assert portfolio.open_trade_campaigns == []
         assert portfolio.closed_trade_campaigns == []
 
-    def test_missing_market_data_logs_warning_without_creating_campaign(
+    def test_missing_market_data_logs_error_without_creating_campaign(
         self,
         handler: AlignHandler,
         market_data: pd.DataFrame,
@@ -280,10 +280,14 @@ class TestAlignCampaigns:
         portfolio = Portfolio(initial_equity=10_000.0)
         position = make_position(ticker=Ticker.MSFT)
 
-        with caplog.at_level(logging.WARNING, logger="test"):
+        with caplog.at_level(logging.ERROR, logger="test"):
             handler._align_campaigns(portfolio, [position], market_data=market_data)
 
-        assert "No market data found. ticker: MSFT" in caplog.text
+        assert any(
+            record.levelno == logging.ERROR
+            and "No market data found for ticker. ticker: MSFT" in record.message
+            for record in caplog.records
+        )
         assert portfolio.open_trade_campaigns == []
 
     def test_matching_quantity_leaves_campaign_unchanged(

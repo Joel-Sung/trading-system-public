@@ -162,6 +162,48 @@ class TestRateLimitRetry:
         assert broker.place_stop_order.call_count == 2
 
 
+class TestLogging:
+    @pytest.fixture(autouse=True)
+    def sleep_mock(self, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+        mock = MagicMock()
+        monkeypatch.setattr("common.util.broker_util.sleep", mock)
+        return mock
+
+    def test_logs_each_api_call_with_its_arguments(self, broker: MagicMock):
+        logger = MagicMock()
+        service = BrokerService(broker, logger=logger)
+
+        service.get_assets()
+        service.place_stop_order(
+            ticker=Ticker.AAPL, quantity=1, action=Action.SELL, stop_price=1.0
+        )
+
+        infos = [c.kwargs["additional_info"] for c in logger.log.call_args_list]
+        assert infos == [
+            {"api": "get_assets"},
+            {
+                "api": "place_stop_order",
+                "ticker": Ticker.AAPL,
+                "quantity": 1,
+                "action": Action.SELL,
+                "stop_price": 1.0,
+            },
+        ]
+
+    def test_logs_rate_limit_retries_with_the_same_logger(self, broker: MagicMock):
+        logger = MagicMock()
+        service = BrokerService(broker, logger=logger)
+        broker.get_orders.side_effect = [APIRateLimitExceededError(), []]
+
+        service.get_orders()
+
+        messages = [c.kwargs["message"] for c in logger.log.call_args_list]
+        assert messages == [
+            "Calling broker API",
+            "Broker API rate limit hit, retrying",
+        ]
+
+
 class TestGetMarketData:
     def test_only_retrieves_the_tickers_in_the_ticker_filter(self, broker: MagicMock):
         broker.get_market_data.return_value = pd.DataFrame()
@@ -169,9 +211,9 @@ class TestGetMarketData:
 
         service.get_market_data(number_of_bars=5, end_time=datetime(2016, 3, 1))
 
-        assert [
-            c.kwargs["ticker"] for c in broker.get_market_data.call_args_list
-        ] == [Ticker.AAPL]
+        assert [c.kwargs["ticker"] for c in broker.get_market_data.call_args_list] == [
+            Ticker.AAPL
+        ]
 
     def test_walks_back_from_the_given_clock_instead_of_the_real_time(
         self, broker: MagicMock

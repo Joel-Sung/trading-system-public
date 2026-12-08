@@ -83,16 +83,18 @@ if __name__ == "__main__":
     data_dir = project_root / "data" / "trading"
     log_dir = project_root / "logs"
 
-    broker_service = BrokerService(
-        TigerClient(), ticker_filter=TEST_TICKER_FILTER if args.test else None
-    )
-    storage_service = StorageService(TextClient(data_dir=data_dir))
     logger = Logger(
         system_name="trading",
         log_file_path=str(
             log_dir / f"trading.log.{format_dt(dt=get_current_dt())}.txt"
         ),
     )
+    broker_service = BrokerService(
+        TigerClient(),
+        ticker_filter=TEST_TICKER_FILTER if args.test else None,
+        logger=logger,
+    )
+    storage_service = StorageService(TextClient(data_dir=data_dir))
 
     TradingEngine(
         broker_service=broker_service,
