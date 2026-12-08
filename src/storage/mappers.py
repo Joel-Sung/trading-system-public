@@ -96,7 +96,7 @@ def map_campaign(row: pd.Series) -> Campaign:
 def map_leg(row: pd.Series) -> Leg:
     leg = Leg(
         campaign_id=row["campaign_id"],
-        leg_num=int(row["leg_number"]),
+        leg_num=int(row["leg_num"]),
         ticker=Ticker(row["ticker"]),
         trade_type=TradeType(row["trade_type"]),
         order_price=float(row["order_price"]),

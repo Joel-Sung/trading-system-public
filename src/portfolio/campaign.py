@@ -190,6 +190,24 @@ class Campaign:
         for leg in self.open_legs:
             leg.update_with_current_bar(current_bar=current_bar, broker=broker)
 
+    def to_dict(self) -> dict:
+        """The columns saved to the campaign CSV. Add or remove entries here to change it."""
+        return {
+            "campaign_id": self.campaign_id,
+            "ticker": self.ticker,
+            "sector": self.sector,
+            "trade_type": self.trade_type,
+            "mode": self.mode,
+            "entry_datetime": self.entry_datetime,
+            "capital_invested": self.capital_invested,
+            "is_open": self.is_open,
+            "open_legs": f"[{len(self.open_legs)}]",
+            "current_datetime": self.current_datetime,
+            "exit_datetime": self.exit_datetime,
+            "capital_returned": self.capital_returned,
+            "closed_legs": f"[{len(self.closed_legs)}]",
+        }
+
     def __str__(self) -> str:
         return (
             f"Campaign("

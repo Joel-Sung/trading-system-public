@@ -1,5 +1,6 @@
 from datetime import datetime
 
+import pandas as pd
 import pytest
 from common.types.market import TradeType
 from common.types.ticker import Ticker
@@ -107,6 +108,23 @@ def test_save_portfolio_writes_csv_files(
         StorageService.LEG_FILE_NAME,
     ):
         assert (tmp_path / file_name).is_file()
+
+
+def test_save_portfolio_stores_child_counts_only(
+    database_service: StorageService, add_leg, tmp_path
+):
+    portfolio = Portfolio(initial_equity=10_000.0)
+    add_leg(portfolio, Ticker.AAPL)
+    add_leg(portfolio, Ticker.AAPL, entry_price=105.0, stop_price=95.0)
+
+    database_service.save_portfolio(portfolio)
+
+    portfolio_row = pd.read_csv(tmp_path / StorageService.PORTFOLIO_FILE_NAME).iloc[0]
+    campaign_row = pd.read_csv(tmp_path / StorageService.CAMPAIGN_FILE_NAME).iloc[0]
+    assert portfolio_row["open_trade_campaigns"] == 1
+    assert portfolio_row["closed_trade_campaigns"] == 0
+    assert campaign_row["open_legs"] == 2
+    assert campaign_row["closed_legs"] == 0
 
 
 def test_save_portfolio_overwrites_previous_state(

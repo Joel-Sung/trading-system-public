@@ -261,6 +261,16 @@ class Portfolio:
 
         return campaign
 
+    def to_dict(self) -> dict:
+        """The columns saved to the portfolio CSV. Add or remove entries here to change it."""
+        return {
+            "initial_equity": self.initial_equity,
+            "cash_balance": self.cash_balance,
+            "cash_available_for_trading": self.cash_available_for_trading,
+            "open_trade_campaigns": f"[{len(self.open_trade_campaigns)}]",
+            "closed_trade_campaigns": f"[{len(self.closed_trade_campaigns)}]",
+        }
+
     def __str__(self) -> str:
         return (
             f"Portfolio("
