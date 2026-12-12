@@ -4,7 +4,7 @@ from broker.client.broker_client import BrokerClient
 from broker.client.tiger_client import TigerClient
 from common.types.market import MarketBarPeriod
 from common.types.ticker import Ticker
-from storage.client.text_client import TextClient
+from storage.client.storage_client import StorageClient
 
 
 def retrieve_ticker_historical_data(
@@ -18,7 +18,7 @@ def retrieve_ticker_historical_data(
 
 
 def retrieve_historical_data(
-    broker: BrokerClient, storage_client: TextClient, overwrite: bool = False
+    broker: BrokerClient, storage_client: StorageClient, overwrite: bool = False
 ) -> int:
     # start_date = datetime(2005, 1, 1, tzinfo=ZoneInfo("Asia/Singapore"))
 
@@ -49,7 +49,7 @@ def retrieve_historical_data(
 
 
 if __name__ == "__main__":
-    storage_client = TextClient()
+    storage_client = StorageClient()
     broker = TigerClient()
 
     overwrite = False

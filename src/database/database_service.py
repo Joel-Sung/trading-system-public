@@ -1,8 +1,8 @@
-from storage import mappers
-from storage.client.text_client import TextClient
 from portfolio.campaign import Campaign
 from portfolio.leg import Leg
 from portfolio.portfolio import Portfolio
+from storage import mappers
+from storage.client.storage_client import StorageClient
 
 
 class DatabaseService:
@@ -16,7 +16,7 @@ class DatabaseService:
     CAMPAIGN_FILE_NAME = "system_campaigns.csv"
     LEG_FILE_NAME = "system_legs.csv"
 
-    def __init__(self, database: TextClient):
+    def __init__(self, database: StorageClient):
         self.database = database
 
     def save_portfolio(

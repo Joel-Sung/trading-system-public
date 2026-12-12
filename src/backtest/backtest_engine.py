@@ -15,7 +15,7 @@ from evaluator.evaluator import SystemEvaluator
 from indicator.indicator_types import Indicator
 from portfolio.portfolio import Portfolio
 from portfolio.snapshot.snapshot_collector import SnapshotCollector
-from storage.client.text_client import FileType, TextClient
+from storage.client.storage_client import FileType, StorageClient
 from storage.stub_database_service import StubStorageService
 from strategy.base_strategy import BaseStrategy
 from trading.trading_engine import TradingEngine
@@ -49,7 +49,7 @@ class BacktestEngine:
         self.market_data = market_data
         self.portfolio = portfolio
 
-        self.storage_client = TextClient(data_dir=data_dir)
+        self.storage_client = StorageClient(data_dir=data_dir)
 
         now = get_current_dt()
         log_file_path = Path(log_dir) / f"backtest.log.{format_dt(dt=now)}.txt"

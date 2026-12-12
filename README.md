@@ -31,6 +31,31 @@ pip install -r requirements.txt
 pip install -e .
 ```
 
+### S3 storage
+
+`StorageClient` can store CSV data in S3 using the object key as `file_name`:
+
+```python
+from storage.client.storage_client import FileType, StorageClient
+
+storage = StorageClient(s3_bucket="my-bucket")
+storage.save(data, "portfolio/data.csv", file_type=FileType.S3)
+rows = storage.load("portfolio/data.csv", mapper, file_type=FileType.S3)
+```
+
+`S3Client` uses boto3's default credential chain, with no hard-coded profile.
+For dev, run `aws sso login` (add `--profile <name>` and set `AWS_PROFILE=<name>`
+if you use a named SSO profile) and make sure a region is configured. The
+credentials' IAM principal needs `s3:PutObject` and `s3:GetObject` on
+the bucket's relevant object keys, plus any required KMS permissions for
+KMS-encrypted objects. `s3:ListBucket` on the bucket is also needed for S3 to
+report a missing key as not found rather than access denied. Do not commit
+credentials. Missing S3 objects and empty CSV objects load as an empty list;
+permission and other AWS errors propagate.
+
+Existing storage service calls continue to use local CSV unless explicitly
+updated to request `FileType.S3` for both saving and loading.
+
 ## Run Backtest
 
 ```bash

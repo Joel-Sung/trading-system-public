@@ -5,7 +5,7 @@ from backtest.backtest_engine import BacktestEngine
 from broker.client.tiger_client import TigerClient
 from common.types.ticker import Ticker
 from portfolio.portfolio import Portfolio
-from storage.client.text_client import TextClient
+from storage.client.storage_client import StorageClient
 from strategy.example_strategy import ExampleStrategy
 
 DEFAULT_START_YEAR = 2016
@@ -93,7 +93,7 @@ if __name__ == "__main__":
     broker = TigerClient()
 
     data_dir = Path(__file__).resolve().parents[1] / "data" / "backtest"
-    storage_client = TextClient(data_dir=data_dir)
+    storage_client = StorageClient(data_dir=data_dir)
     market_data = storage_client.get_csv_data(
         "source", "tiger_data_edited_with_inds.csv"
     )

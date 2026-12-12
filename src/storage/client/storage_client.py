@@ -8,7 +8,8 @@ from typing import Any, TypeVar
 import pandas as pd
 from common.types.ticker import Ticker
 from common.util.datetime_util import format_dt
-from common.util.dict_util import flatten_dict
+from storage.client.csv_client import CsvClient
+from storage.client.s3_client import S3Client
 
 T = TypeVar("T")
 
@@ -16,10 +17,16 @@ T = TypeVar("T")
 class FileType(StrEnum):
     CSV = "csv"
     TXT = "txt"
+    S3 = "s3"
 
 
-class TextClient:
-    def __init__(self, data_dir: str | Path | None = None) -> None:
+class StorageClient:
+    def __init__(
+        self, data_dir: str | Path | None = None, s3_bucket: str | None = None
+    ) -> None:
+        self.s3_bucket = s3_bucket
+        self.csv_client = CsvClient()
+        self._s3_client: S3Client | None = None
         if data_dir:
             self.data_dir = Path(data_dir)
         else:
@@ -32,22 +39,6 @@ class TextClient:
             path.parent.mkdir(parents=True, exist_ok=True)
         return path
 
-    @staticmethod
-    def _to_dataframe(data: Any) -> pd.DataFrame:
-        if isinstance(data, pd.DataFrame):
-            return data
-
-        # Convert objects or list of objects to dicts
-        items = data if isinstance(data, list) else [data]
-        dicts = [
-            flatten_dict(i.to_dict() if hasattr(i, "to_dict") else i.__dict__)
-            for i in items
-        ]
-        return pd.DataFrame(dicts)
-
-    def _write_csv(self, df: pd.DataFrame, file_name: str) -> None:
-        df.to_csv(self._get_path(file_name), index=False)
-
     def _write_txt(self, content: str, file_name: str) -> None:
         path = self._get_path(file_name)
         with open(path, "w") as f:
@@ -55,26 +46,37 @@ class TextClient:
 
     def save(self, data: Any, file_name: str, file_type: FileType = FileType.CSV):
         if file_type == FileType.CSV:
-            self._write_csv(self._to_dataframe(data), file_name)
+            self.csv_client.write(data, self._get_path(file_name))
         elif file_type == FileType.TXT:
             self._write_txt(data, file_name)
+        elif file_type == FileType.S3:
+            self._get_s3_client().write_csv(data, file_name)
         else:
             raise NotImplementedError(
                 f"Saving for file type {file_type} is not implemented."
             )
 
-    def _read_csv(self, file_name: str) -> pd.DataFrame | None:
-        """Returns None if the file does not exist or is empty."""
-        path = self._get_path(file_name, create_dir=False)
-        if not path.exists():
-            return None
-        try:
-            return pd.read_csv(path)
-        except pd.errors.EmptyDataError:
-            return None
+    def _get_s3_client(self) -> S3Client:
+        if not self.s3_bucket:
+            raise ValueError("An S3 bucket must be configured for S3 storage.")
+        if self._s3_client is None:
+            self._s3_client = S3Client(self.s3_bucket)
+        return self._s3_client
 
-    def load(self, file_name: str, mapper: Callable[[pd.Series], T]) -> list[T]:
-        df = self._read_csv(file_name)
+    def load(
+        self,
+        file_name: str,
+        mapper: Callable[[pd.Series], T],
+        file_type: FileType = FileType.CSV,
+    ) -> list[T]:
+        if file_type == FileType.CSV:
+            df = self.csv_client.read(self._get_path(file_name, create_dir=False))
+        elif file_type == FileType.S3:
+            df = self._get_s3_client().read_csv(file_name)
+        else:
+            raise NotImplementedError(
+                f"Loading for file type {file_type} is not implemented."
+            )
         if df is None:
             return []
         return [mapper(row) for _, row in df.iterrows()]

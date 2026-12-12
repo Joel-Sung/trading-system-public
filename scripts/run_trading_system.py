@@ -1,4 +1,5 @@
 import argparse
+import os
 from pathlib import Path
 
 from broker.broker_service import BrokerService
@@ -6,7 +7,8 @@ from broker.client.tiger_client import TigerClient
 from common.types.ticker import Ticker
 from common.util.datetime_util import format_dt, get_current_dt
 from common.util.logger_util import Logger
-from storage.client.text_client import TextClient
+from dotenv import load_dotenv
+from storage.client.storage_client import FileType, StorageClient
 from storage.storage_service import StorageService
 from strategy.base_strategy import BaseStrategy
 from strategy.example_strategy import ExampleStrategy
@@ -80,6 +82,7 @@ if __name__ == "__main__":
         print(f"Test mode: tickers limited to {', '.join(TEST_TICKER_FILTER)}")
 
     project_root = Path(__file__).resolve().parents[1]
+    load_dotenv(project_root / ".env")
     data_dir = project_root / "data" / "trading"
     log_dir = project_root / "logs"
 
@@ -94,7 +97,11 @@ if __name__ == "__main__":
         ticker_filter=TEST_TICKER_FILTER if args.test else None,
         logger=logger,
     )
-    storage_service = StorageService(TextClient(data_dir=data_dir))
+    storage_service = StorageService(
+        StorageClient(data_dir=data_dir, s3_bucket=os.environ["AWS_S3_BUCKET"]),
+        # file_type=FileType.CSV,
+        file_type=FileType.S3,
+    )
 
     TradingEngine(
         broker_service=broker_service,
