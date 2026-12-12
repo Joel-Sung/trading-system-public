@@ -26,11 +26,11 @@ class DatabaseService:
         campaign_file_name: str = CAMPAIGN_FILE_NAME,
         leg_file_name: str = LEG_FILE_NAME,
     ) -> None:
-        self.database.save(portfolio, portfolio_file_name)
+        self.database.save_data(portfolio, portfolio_file_name)
         campaigns = portfolio.open_trade_campaigns + portfolio.closed_trade_campaigns
-        self.database.save(campaigns, campaign_file_name)
+        self.database.save_data(campaigns, campaign_file_name)
         legs = [l for c in campaigns for l in (c.open_legs + c.closed_legs)]
-        self.database.save(legs, leg_file_name)
+        self.database.save_data(legs, leg_file_name)
 
     def get_portfolio(
         self,
@@ -38,17 +38,17 @@ class DatabaseService:
         campaign_file_name: str = CAMPAIGN_FILE_NAME,
         leg_file_name: str = LEG_FILE_NAME,
     ) -> Portfolio | None:
-        portfolios: list[Portfolio] = self.database.load(
+        portfolios: list[Portfolio] = self.database.get_data(
             portfolio_file_name, mappers.map_portfolio
         )
         if not portfolios:
             return None
 
         portfolio = portfolios[0]
-        campaigns: list[Campaign] = self.database.load(
+        campaigns: list[Campaign] = self.database.get_data(
             campaign_file_name, mappers.map_campaign
         )
-        legs: list[Leg] = self.database.load(leg_file_name, mappers.map_leg)
+        legs: list[Leg] = self.database.get_data(leg_file_name, mappers.map_leg)
 
         # Reconstruct the portfolio -> campaigns -> legs tree
         for campaign in campaigns:

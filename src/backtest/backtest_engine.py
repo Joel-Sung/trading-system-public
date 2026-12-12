@@ -15,7 +15,7 @@ from evaluator.evaluator import SystemEvaluator
 from indicator.indicator_types import Indicator
 from portfolio.portfolio import Portfolio
 from portfolio.snapshot.snapshot_collector import SnapshotCollector
-from storage.client.storage_client import FileType, StorageClient
+from storage.client.storage_client import ClientType, FileType, StorageClient
 from storage.stub_database_service import StubStorageService
 from strategy.base_strategy import BaseStrategy
 from trading.trading_engine import TradingEngine
@@ -49,7 +49,7 @@ class BacktestEngine:
         self.market_data = market_data
         self.portfolio = portfolio
 
-        self.storage_client = StorageClient(data_dir=data_dir)
+        self.storage_client = StorageClient.create(ClientType.LOCAL, local_dir=data_dir)
 
         now = get_current_dt()
         log_file_path = Path(log_dir) / f"backtest.log.{format_dt(dt=now)}.txt"
@@ -325,20 +325,20 @@ class BacktestEngine:
         legs_snapshot_file_name = "snaps_legs.csv"
 
         # Save portfolio snapshots
-        self.storage_client.save(
+        self.storage_client.save_data(
             data=snap_collector.portfolio_snapshots,
             file_name=port_snapshot_file_name,
         )
-        self.storage_client.backup(
+        self.storage_client.backup_data(
             file_name=port_snapshot_file_name, timestamp=timestamp
         )
 
         # Save campaign snapshots
-        self.storage_client.save(
+        self.storage_client.save_data(
             data=snap_collector.campaign_snapshots,
             file_name=cam_snapshot_file_name,
         )
-        self.storage_client.backup(
+        self.storage_client.backup_data(
             file_name=cam_snapshot_file_name, timestamp=timestamp
         )
 
@@ -347,11 +347,11 @@ class BacktestEngine:
             snap_collector.leg_snapshots,
             key=lambda x: (x.ticker, x.fill_datetime),
         )
-        self.storage_client.save(
+        self.storage_client.save_data(
             data=ordered_leg_snapshots,
             file_name=legs_snapshot_file_name,
         )
-        self.storage_client.backup(
+        self.storage_client.backup_data(
             file_name=legs_snapshot_file_name, timestamp=timestamp
         )
 
@@ -370,12 +370,14 @@ class BacktestEngine:
         )
         evaluation_content = evaluator.evaluate()
 
-        self.storage_client.save(
+        self.storage_client.save_data(
             data=evaluation_content,
             file_name=evaluation_file_name,
             file_type=FileType.TXT,
         )
-        self.storage_client.backup(file_name=evaluation_file_name, timestamp=timestamp)
+        self.storage_client.backup_data(
+            file_name=evaluation_file_name, timestamp=timestamp
+        )
 
     def __str__(self):
         INDENT = "  "

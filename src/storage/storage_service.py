@@ -7,9 +7,9 @@ from storage.client.storage_client import FileType, StorageClient
 
 class StorageService:
     """
-    Interface layer between the trading engine and a TextClient.
+    Interface layer between the trading engine and a StorageClient.
     Owns the use cases (e.g. store/retrieve portfolio state) and the names of the
-    files they use, so that TextClient only exposes basic storage calls.
+    files they use, so that StorageClient only exposes basic storage calls.
     """
 
     PORTFOLIO_FILE_NAME = "system_portfolio.csv"
@@ -27,11 +27,13 @@ class StorageService:
         campaign_file_name: str = CAMPAIGN_FILE_NAME,
         leg_file_name: str = LEG_FILE_NAME,
     ) -> None:
-        self.database.save(portfolio, portfolio_file_name, file_type=self.file_type)
+        self.database.save_data(
+            portfolio, portfolio_file_name, file_type=self.file_type
+        )
         campaigns = portfolio.open_trade_campaigns + portfolio.closed_trade_campaigns
-        self.database.save(campaigns, campaign_file_name, file_type=self.file_type)
+        self.database.save_data(campaigns, campaign_file_name, file_type=self.file_type)
         legs = [l for c in campaigns for l in (c.open_legs + c.closed_legs)]
-        self.database.save(legs, leg_file_name, file_type=self.file_type)
+        self.database.save_data(legs, leg_file_name, file_type=self.file_type)
 
     def get_portfolio(
         self,
@@ -39,17 +41,17 @@ class StorageService:
         campaign_file_name: str = CAMPAIGN_FILE_NAME,
         leg_file_name: str = LEG_FILE_NAME,
     ) -> Portfolio | None:
-        portfolios: list[Portfolio] = self.database.load(
+        portfolios: list[Portfolio] = self.database.get_data(
             portfolio_file_name, mappers.map_portfolio, file_type=self.file_type
         )
         if not portfolios:
             return None
 
         portfolio = portfolios[0]
-        campaigns: list[Campaign] = self.database.load(
+        campaigns: list[Campaign] = self.database.get_data(
             campaign_file_name, mappers.map_campaign, file_type=self.file_type
         )
-        legs: list[Leg] = self.database.load(
+        legs: list[Leg] = self.database.get_data(
             leg_file_name, mappers.map_leg, file_type=self.file_type
         )
 

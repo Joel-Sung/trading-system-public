@@ -1,10 +1,12 @@
+from pathlib import Path
+
 import pandas as pd
 from broker.broker_service import BrokerService
 from broker.client.broker_client import BrokerClient
 from broker.client.tiger_client import TigerClient
 from common.types.market import MarketBarPeriod
 from common.types.ticker import Ticker
-from storage.client.storage_client import StorageClient
+from storage.client.storage_client import ClientType, StorageClient
 
 
 def retrieve_ticker_historical_data(
@@ -28,9 +30,8 @@ def retrieve_historical_data(
         if ticker not in (Ticker.EQIX, Ticker.KLAC, Ticker.MRVL, Ticker.FXF):
             continue
 
-        ticker_df_exists = storage_client.does_raw_data_exist(
-            ticker=ticker, client=broker.get_name()
-        )
+        raw_file_name = f"raw/{broker.get_name()}/{ticker}.csv"
+        ticker_df_exists = storage_client.does_data_exist(raw_file_name)
 
         if ticker_df_exists and not overwrite:
             print(f"Ticker {ticker} data exists, skipping...")
@@ -41,15 +42,14 @@ def retrieve_historical_data(
 
         ticker_data_df = retrieve_ticker_historical_data(broker=broker, ticker=ticker)
 
-        storage_client.save_raw_data(
-            df=ticker_data_df, ticker=ticker, client=broker.get_name()
-        )
+        storage_client.save_data(ticker_data_df, raw_file_name)
 
     return 0
 
 
 if __name__ == "__main__":
-    storage_client = StorageClient()
+    data_dir = Path(__file__).resolve().parents[1] / "src" / "data"
+    storage_client = StorageClient.create(ClientType.LOCAL, local_dir=data_dir)
     broker = TigerClient()
 
     overwrite = False

@@ -8,7 +8,7 @@ from common.types.ticker import Ticker
 from common.util.datetime_util import format_dt, get_current_dt
 from common.util.logger_util import Logger
 from dotenv import load_dotenv
-from storage.client.storage_client import FileType, StorageClient
+from storage.client.storage_client import ClientType, StorageClient
 from storage.storage_service import StorageService
 from strategy.base_strategy import BaseStrategy
 from strategy.example_strategy import ExampleStrategy
@@ -98,9 +98,11 @@ if __name__ == "__main__":
         logger=logger,
     )
     storage_service = StorageService(
-        StorageClient(data_dir=data_dir, s3_bucket=os.environ["AWS_S3_BUCKET"]),
-        # file_type=FileType.CSV,
-        file_type=FileType.S3,
+        StorageClient.create(
+            ClientType.S3,
+            local_dir=data_dir,
+            s3_bucket=os.environ["AWS_S3_BUCKET"],
+        ),
     )
 
     TradingEngine(

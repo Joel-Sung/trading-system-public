@@ -8,7 +8,7 @@ import pytest
 from botocore.exceptions import ClientError
 from botocore.response import StreamingBody
 from botocore.stub import Stubber
-from storage.client.storage_client import FileType, StorageClient
+from storage.client.storage_client import ClientType, FileType, StorageClient
 
 
 @dataclass
@@ -29,17 +29,19 @@ def s3():
         aws_access_key_id="testing",
         aws_secret_access_key="testing",
     )
-    with Stubber(client) as stubber, patch(
-        "storage.client.s3_client.boto3.Session"
-    ) as session:
-        session.return_value.client.return_value = client
+    with (
+        Stubber(client) as stubber,
+        patch(
+            "storage.client.s3_client.boto3.client", return_value=client
+        ) as boto_client,
+    ):
         yield stubber
-        session.assert_called_once_with()
+        boto_client.assert_called_once_with("s3")
         stubber.assert_no_pending_responses()
 
 
 def test_s3_saves_and_loads_csv_rows(s3, tmp_path):
-    storage = StorageClient(tmp_path, s3_bucket="test-bucket")
+    storage = StorageClient.create(ClientType.S3, tmp_path, s3_bucket="test-bucket")
     content = b"name,quantity\napple,2\n"
     s3.add_response(
         "put_object",
@@ -57,15 +59,13 @@ def test_s3_saves_and_loads_csv_rows(s3, tmp_path):
         {"Bucket": "test-bucket", "Key": "nested/items.csv"},
     )
 
-    storage.save([Item("apple", 2)], "nested/items.csv", FileType.S3)
-    assert storage.load("nested/items.csv", map_item, FileType.S3) == [
-        Item("apple", 2)
-    ]
+    storage.save_data([Item("apple", 2)], "nested/items.csv")
+    assert storage.get_data("nested/items.csv", map_item) == [Item("apple", 2)]
     assert not (tmp_path / "nested").exists()
 
 
 def test_s3_missing_and_empty_objects_load_as_empty(s3):
-    storage = StorageClient(s3_bucket="test-bucket")
+    storage = StorageClient.create(ClientType.S3, s3_bucket="test-bucket")
     s3.add_client_error(
         "get_object",
         service_error_code="NoSuchKey",
@@ -77,38 +77,35 @@ def test_s3_missing_and_empty_objects_load_as_empty(s3):
         {"Body": StreamingBody(BytesIO(b""), 0)},
         {"Bucket": "test-bucket", "Key": "empty.csv"},
     )
-    assert storage.load("missing.csv", map_item, FileType.S3) == []
-    assert storage.load("empty.csv", map_item, FileType.S3) == []
+    assert storage.get_data("missing.csv", map_item) == []
+    assert storage.get_data("empty.csv", map_item) == []
 
 
 @pytest.mark.parametrize("error_code", ["AccessDenied", "NoSuchBucket"])
 def test_s3_errors_propagate(s3, error_code):
-    storage = StorageClient(s3_bucket="test-bucket")
+    storage = StorageClient.create(ClientType.S3, s3_bucket="test-bucket")
     s3.add_client_error(
         "get_object",
         service_error_code=error_code,
         expected_params={"Bucket": "test-bucket", "Key": "items.csv"},
     )
     with pytest.raises(ClientError, match=error_code):
-        storage.load("items.csv", map_item, FileType.S3)
+        storage.get_data("items.csv", map_item)
 
 
 def test_s3_requires_bucket():
-    storage = StorageClient()
     with pytest.raises(ValueError, match="bucket"):
-        storage.save([], "items.csv", FileType.S3)
-    with pytest.raises(ValueError, match="bucket"):
-        storage.load("items.csv", map_item, FileType.S3)
+        StorageClient.create(ClientType.S3)
 
 
 def test_local_csv_and_txt_behavior(tmp_path):
-    storage = StorageClient(tmp_path)
-    storage.save([Item("apple", 2)], "nested/items.csv")
-    assert storage.load("nested/items.csv", map_item) == [Item("apple", 2)]
-    assert storage.load("missing.csv", map_item) == []
-    storage.save([], "empty.csv")
-    assert storage.load("empty.csv", map_item) == []
-    storage.save("hello", "nested/note.txt", FileType.TXT)
+    storage = StorageClient.create(ClientType.LOCAL, tmp_path)
+    storage.save_data([Item("apple", 2)], "nested/items.csv")
+    assert storage.get_data("nested/items.csv", map_item) == [Item("apple", 2)]
+    assert storage.get_data("missing.csv", map_item) == []
+    storage.save_data([], "empty.csv")
+    assert storage.get_data("empty.csv", map_item) == []
+    storage.save_data("hello", "nested/note.txt", FileType.TXT)
     assert (tmp_path / "nested" / "note.txt").read_text() == "hello"
     with pytest.raises(NotImplementedError):
-        storage.load("nested/note.txt", map_item, FileType.TXT)
+        storage.get_data("nested/note.txt", map_item, FileType.TXT)

@@ -33,14 +33,16 @@ pip install -e .
 
 ### S3 storage
 
-`StorageClient` can store CSV data in S3 using the object key as `file_name`:
+`StorageClient` is the abstract parent of `LocalClient` and `S3Client`.
+`StorageClient.create(ClientType.S3, s3_bucket=...)` returns an `S3Client`, which
+stores CSV data in S3 using the object key as `file_name`:
 
 ```python
-from storage.client.storage_client import FileType, StorageClient
+from storage.client.storage_client import ClientType, StorageClient
 
-storage = StorageClient(s3_bucket="my-bucket")
-storage.save(data, "portfolio/data.csv", file_type=FileType.S3)
-rows = storage.load("portfolio/data.csv", mapper, file_type=FileType.S3)
+storage = StorageClient.create(ClientType.S3, s3_bucket="my-bucket")
+storage.save(data, "portfolio/data.csv")
+rows = storage.load("portfolio/data.csv", mapper)
 ```
 
 `S3Client` uses boto3's default credential chain, with no hard-coded profile.
@@ -53,8 +55,7 @@ report a missing key as not found rather than access denied. Do not commit
 credentials. Missing S3 objects and empty CSV objects load as an empty list;
 permission and other AWS errors propagate.
 
-Existing storage service calls continue to use local CSV unless explicitly
-updated to request `FileType.S3` for both saving and loading.
+Use `ClientType.LOCAL` (a `LocalClient`) to store files locally instead.
 
 ## Run Backtest
 
