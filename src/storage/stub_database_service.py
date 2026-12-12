@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from portfolio.portfolio import Portfolio
 from storage.storage_service import StorageService
 
@@ -23,6 +25,15 @@ class StubStorageService(StorageService):
         leg_file_name: str = LEG_FILE_NAME,
     ) -> None:
         self.portfolio = portfolio
+
+    def backup_portfolio(
+        self,
+        timestamp: datetime,
+        portfolio_file_name: str = PORTFOLIO_FILE_NAME,
+        campaign_file_name: str = CAMPAIGN_FILE_NAME,
+        leg_file_name: str = LEG_FILE_NAME,
+    ) -> None:
+        pass
 
     def get_portfolio(
         self,

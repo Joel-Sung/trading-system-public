@@ -90,7 +90,7 @@ class LocalClient(StorageClient):
         src = self._get_path(file_name, create_dir=False)
         dest = self._get_path(
             "backup",
-            f"{format_dt(timestamp)}_{src.stem}_{src.suffix}",
+            f"{format_dt(timestamp)}_{src.name}",
         )
         shutil.copy2(src, dest)
 

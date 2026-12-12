@@ -77,7 +77,7 @@ class S3Client(StorageClient):
         self.client.copy_object(
             Bucket=self.bucket,
             CopySource={"Bucket": self.bucket, "Key": file_name},
-            Key=f"backup/{format_dt(timestamp)}_{src.stem}_{src.suffix}",
+            Key=f"backup/{format_dt(timestamp)}_{src.name}",
         )
 
     def __str__(self) -> str:

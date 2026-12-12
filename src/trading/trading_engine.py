@@ -117,6 +117,14 @@ class TradingEngine:
             additional_info={"system orders count": len(system_orders)},
         )
 
+        self.storage_service.backup_portfolio(dt)
+        self.logger.log(
+            source="TradingEngine",
+            log_datetime=dt,
+            log_level=LogLevel.INFO,
+            message="Backed up portfolio",
+        )
+
         self.storage_service.save_portfolio(portfolio)
         self.logger.log(
             source="TradingEngine",
