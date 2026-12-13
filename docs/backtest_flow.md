@@ -99,6 +99,13 @@ flowchart TD
 
 One trading day. This is the same code the live application runs, just against the stub broker and stub storage.
 
+Each engine step stops the run on failure, logs the step and traceback, attempts an
+exception email, and re-raises the original exception. Email delivery failures are
+also logged without replacing the original error. The backtest email service is a
+no-op. A failed order placement may have submitted some orders already; reconcile
+with the broker before retrying. A report email failure can occur after orders and
+the portfolio have been saved, so do not blindly rerun the trading day.
+
 ```mermaid
 flowchart TD
     subgraph TE["TradingEngine.run(end_time)"]

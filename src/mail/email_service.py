@@ -1,8 +1,7 @@
 from datetime import datetime
 
-from botocore.exceptions import BotoCoreError, ClientError
 from common.types.system import SystemOrder
-from common.util.logger_util import Logger, LogLevel
+from common.util.logger_util import Logger
 from mail.client.email_client import EmailClient
 
 HEADERS = ("Ticker", "Action", "Type", "Qty", "Limit", "Stop")
@@ -21,22 +20,16 @@ class EmailService:
     def send_email_report(
         self, system_orders: list[SystemOrder], dt: datetime | None = None
     ) -> None:
-        """Failures to send are logged, not raised, so they never stop a trading run."""
         if dt is None:
             dt = datetime.now()
 
         subject = f"Trading report ({dt:%Y-%m-%d}): {len(system_orders)} order(s)"
-        try:
-            self.email_client.send_email(subject, self.format_orders(system_orders, dt))
-        except (ClientError, BotoCoreError) as error:
-            self.logger.log(
-                source="EmailService",
-                log_datetime=dt,
-                log_level=LogLevel.ERROR,
-                message="Failed to send email report",
-                additional_info={"error": repr(error)},
-            )
-            return
+        self.email_client.send_email(subject, self.format_orders(system_orders, dt))
+
+    def send_exception_report(self, step: str, details: str, dt: datetime) -> None:
+        subject = f"Trading error ({dt:%Y-%m-%d}): {step}"
+        body = f"Trading run failed\nRun time: {dt:%Y-%m-%d %H:%M:%S}\nStep: {step}\n\n{details}"
+        self.email_client.send_email(subject, body)
 
     @staticmethod
     def format_orders(

@@ -1,3 +1,7 @@
+import logging
+import traceback
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import datetime
 
 from broker.broker_service import BrokerService
@@ -44,106 +48,154 @@ class TradingEngine:
             logger=logger,
         )
 
+    @contextmanager
+    def _step(self, step: str, dt: datetime) -> Generator[None, None, None]:
+        try:
+            yield
+        except Exception:
+            details = traceback.format_exc()
+            try:
+                self.logger.log(
+                    source="TradingEngine",
+                    log_datetime=dt,
+                    log_level=LogLevel.ERROR,
+                    message=f"Failed to {step}",
+                    additional_info={"exception": details},
+                )
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    "Failed to log trading step %s failure: %s", step, details
+                )
+
+            try:
+                self.email_service.send_exception_report(step, details, dt)
+            except Exception:
+                report_details = traceback.format_exc()
+                try:
+                    self.logger.log(
+                        source="TradingEngine",
+                        log_datetime=dt,
+                        log_level=LogLevel.ERROR,
+                        message="Failed to send exception email report",
+                        additional_info={"step": step, "exception": report_details},
+                    )
+                except Exception:
+                    logging.getLogger(__name__).exception(
+                        "Failed to log exception email failure for step %s: %s",
+                        step,
+                        report_details,
+                    )
+            raise
+
     def run(self, dt: datetime | None = None) -> Portfolio:
         if dt is None:
             dt = datetime.now()
 
-        assets, positions, orders, bars = self.broker_handler.get_broker_data(dt)
-        self.logger.log(
-            source="TradingEngine",
-            log_datetime=dt,
-            log_level=LogLevel.INFO,
-            message="Retrieved broker data",
-            additional_info={
-                "cash available for trading": assets.cash_available_for_trading,
-                "positions count": len(positions),
-                "orders count": len(orders),
-                "bars count": len(bars),
-            },
-        )
+        with self._step("retrieve broker data", dt):
+            assets, positions, orders, bars = self.broker_handler.get_broker_data(dt)
+            self.logger.log(
+                source="TradingEngine",
+                log_datetime=dt,
+                log_level=LogLevel.INFO,
+                message="Retrieved broker data",
+                additional_info={
+                    "cash available for trading": assets.cash_available_for_trading,
+                    "positions count": len(positions),
+                    "orders count": len(orders),
+                    "bars count": len(bars),
+                },
+            )
 
-        market_data = self.strategy.prepare_data(bars)
-        self.logger.log(
-            source="TradingEngine",
-            log_datetime=dt,
-            log_level=LogLevel.INFO,
-            message="Prepared market data",
-            additional_info={
-                "bars count": len(market_data),
-            },
-        )
+        with self._step("prepare market data", dt):
+            market_data = self.strategy.prepare_data(bars)
+            self.logger.log(
+                source="TradingEngine",
+                log_datetime=dt,
+                log_level=LogLevel.INFO,
+                message="Prepared market data",
+                additional_info={
+                    "bars count": len(market_data),
+                },
+            )
 
-        portfolio = self.storage_service.get_portfolio()
-        self.logger.log(
-            source="TradingEngine",
-            log_datetime=dt,
-            log_level=LogLevel.INFO,
-            message="Retrieved portfolio",
-            additional_info={
-                "portfolio": portfolio,
-            },
-        )
+        with self._step("retrieve portfolio", dt):
+            portfolio = self.storage_service.get_portfolio()
+            self.logger.log(
+                source="TradingEngine",
+                log_datetime=dt,
+                log_level=LogLevel.INFO,
+                message="Retrieved portfolio",
+                additional_info={
+                    "portfolio": portfolio,
+                },
+            )
 
-        portfolio = self.align_handler.align(
-            portfolio=portfolio,
-            assets=assets,
-            positions=positions,
-            market_data=market_data,
-        )
-        self.logger.log(
-            source="TradingEngine",
-            log_datetime=dt,
-            log_level=LogLevel.INFO,
-            message="Aligned portfolio",
-            additional_info={
-                "portfolio": portfolio,
-            },
-        )
+        with self._step("align portfolio", dt):
+            portfolio = self.align_handler.align(
+                portfolio=portfolio,
+                assets=assets,
+                positions=positions,
+                market_data=market_data,
+            )
+            self.logger.log(
+                source="TradingEngine",
+                log_datetime=dt,
+                log_level=LogLevel.INFO,
+                message="Aligned portfolio",
+                additional_info={
+                    "portfolio": portfolio,
+                },
+            )
 
-        system_orders = self.order_handler.create_system_orders(
-            portfolio=portfolio, market_data=market_data
-        )
-        self.logger.log(
-            source="TradingEngine",
-            log_datetime=dt,
-            log_level=LogLevel.INFO,
-            message="Created system orders",
-            additional_info={"system orders count": len(system_orders)},
-        )
+        with self._step("create system orders", dt):
+            system_orders = self.order_handler.create_system_orders(
+                portfolio=portfolio, market_data=market_data
+            )
+            self.logger.log(
+                source="TradingEngine",
+                log_datetime=dt,
+                log_level=LogLevel.INFO,
+                message="Created system orders",
+                additional_info={"system orders count": len(system_orders)},
+            )
 
-        self.broker_service.place_orders(system_orders)
-        self.logger.log(
-            source="TradingEngine",
-            log_datetime=dt,
-            log_level=LogLevel.INFO,
-            message="Placed system orders",
-            additional_info={"system orders count": len(system_orders)},
-        )
+        with self._step("place system orders", dt):
+            self.broker_service.place_orders(system_orders)
+            self.logger.log(
+                source="TradingEngine",
+                log_datetime=dt,
+                log_level=LogLevel.INFO,
+                message="Placed system orders",
+                additional_info={"system orders count": len(system_orders)},
+            )
 
-        self.storage_service.backup_portfolio(dt)
-        self.logger.log(
-            source="TradingEngine",
-            log_datetime=dt,
-            log_level=LogLevel.INFO,
-            message="Backed up portfolio",
-        )
+        with self._step("back up portfolio", dt):
+            self.storage_service.backup_portfolio(dt)
+            self.logger.log(
+                source="TradingEngine",
+                log_datetime=dt,
+                log_level=LogLevel.INFO,
+                message="Backed up portfolio",
+            )
 
-        self.storage_service.save_portfolio(portfolio)
-        self.logger.log(
-            source="TradingEngine",
-            log_datetime=dt,
-            log_level=LogLevel.INFO,
-            message="Saved portfolio",
-            additional_info={"portfolio": portfolio},
-        )
+        with self._step("save portfolio", dt):
+            self.storage_service.save_portfolio(portfolio)
+            self.logger.log(
+                source="TradingEngine",
+                log_datetime=dt,
+                log_level=LogLevel.INFO,
+                message="Saved portfolio",
+                additional_info={"portfolio": portfolio},
+            )
 
-        self.email_service.send_email_report(system_orders, dt)
-        self.logger.log(
-            source="EmailService",
-            log_datetime=dt,
-            log_level=LogLevel.INFO,
-            message="Sent email report",
-            additional_info={"system orders count": len(system_orders)},
-        )
+        with self._step("send email report", dt):
+            self.email_service.send_email_report(system_orders, dt)
+            self.logger.log(
+                source="EmailService",
+                log_datetime=dt,
+                log_level=LogLevel.INFO,
+                message="Sent email report",
+                additional_info={"system orders count": len(system_orders)},
+            )
 
         return portfolio

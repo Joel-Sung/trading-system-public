@@ -1,11 +1,11 @@
 from datetime import datetime
 from unittest.mock import MagicMock
 
+import pytest
 from botocore.exceptions import ClientError
 from common.types.market import Action, OrderType
 from common.types.system import SystemOrder
 from common.types.ticker import Ticker
-from common.util.logger_util import LogLevel
 from mail.email_service import EmailService
 from mail.stub_email_service import StubEmailService
 
@@ -40,17 +40,33 @@ def test_send_email_report_without_orders():
     assert "No orders were created." in client.send_email.call_args.args[1]
 
 
-def test_send_email_report_logs_ses_failure_instead_of_raising():
+def test_send_email_report_propagates_ses_failure():
     client = MagicMock()
-    client.send_email.side_effect = ClientError(
+    error = ClientError(
         {"Error": {"Code": "MessageRejected", "Message": "rejected"}}, "SendEmail"
     )
-    logger = MagicMock()
+    client.send_email.side_effect = error
 
-    EmailService(client, logger).send_email_report(make_orders(), DT)
+    with pytest.raises(ClientError) as raised:
+        EmailService(client, MagicMock()).send_email_report(make_orders(), DT)
 
-    assert logger.log.call_args.kwargs["log_level"] == LogLevel.ERROR
+    assert raised.value is error
+
+
+def test_send_exception_report_includes_step_and_details():
+    client = MagicMock()
+
+    EmailService(client, MagicMock()).send_exception_report(
+        "place system orders", "RuntimeError: broker unavailable", DT
+    )
+
+    subject, body = client.send_email.call_args.args
+    assert "place system orders" in subject
+    assert "place system orders" in body
+    assert "RuntimeError: broker unavailable" in body
+    assert "2026-01-06 09:30:00" in body
 
 
 def test_stub_email_service_does_nothing():
     StubEmailService().send_email_report(make_orders(), DT)
+    StubEmailService().send_exception_report("step", "error", DT)

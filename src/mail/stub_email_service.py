@@ -15,5 +15,8 @@ class StubEmailService(EmailService):
     ) -> None:
         pass
 
+    def send_exception_report(self, step: str, details: str, dt: datetime) -> None:
+        pass
+
     def __str__(self) -> str:
         return "Stub Email Service"
