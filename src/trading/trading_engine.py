@@ -3,6 +3,7 @@ from datetime import datetime
 from broker.broker_service import BrokerService
 from common.types.market import MarketBarPeriod
 from common.util.logger_util import Logger, LogLevel
+from mail.email_service import EmailService
 from portfolio.portfolio import Portfolio
 from storage.storage_service import StorageService
 from strategy.base_strategy import BaseStrategy
@@ -17,6 +18,7 @@ class TradingEngine:
         broker_service: BrokerService,
         strategy: BaseStrategy,
         storage_service: StorageService,
+        email_service: EmailService,
         logger: Logger,
         period: MarketBarPeriod = MarketBarPeriod.DAY,
     ):
@@ -24,6 +26,7 @@ class TradingEngine:
         self.strategy = strategy
         self.period = period
         self.storage_service = storage_service
+        self.email_service = email_service
         self.logger = logger
         self.broker_handler = BrokerHandler(
             broker_service=broker_service,
@@ -132,6 +135,15 @@ class TradingEngine:
             log_level=LogLevel.INFO,
             message="Saved portfolio",
             additional_info={"portfolio": portfolio},
+        )
+
+        self.email_service.send_email_report(system_orders, dt)
+        self.logger.log(
+            source="EmailService",
+            log_datetime=dt,
+            log_level=LogLevel.INFO,
+            message="Sent email report",
+            additional_info={"system orders count": len(system_orders)},
         )
 
         return portfolio

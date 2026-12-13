@@ -8,6 +8,8 @@ from common.types.ticker import Ticker
 from common.util.datetime_util import format_dt, get_current_dt
 from common.util.logger_util import Logger
 from dotenv import load_dotenv
+from mail.client.email_client import EmailClient, EmailClientType
+from mail.email_service import EmailService
 from storage.client.storage_client import ClientType, StorageClient
 from storage.storage_service import StorageService
 from strategy.base_strategy import BaseStrategy
@@ -105,10 +107,16 @@ if __name__ == "__main__":
         ),
     )
 
+    email_service = EmailService(
+        EmailClient.create(EmailClientType.SES, dest_email=os.environ["AWS_EMAIL"]),
+        logger=logger,
+    )
+
     TradingEngine(
         broker_service=broker_service,
         strategy=strategy,
         storage_service=storage_service,
+        email_service=email_service,
         logger=logger,
     ).run()
 

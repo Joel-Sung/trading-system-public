@@ -15,6 +15,7 @@ def make_engine(portfolio: Portfolio, storage_service=None) -> TradingEngine:
         broker_service=MagicMock(),
         strategy=strategy,
         storage_service=storage_service if storage_service is not None else MagicMock(),
+        email_service=MagicMock(),
         logger=MagicMock(),
     )
     engine.broker_handler = MagicMock()

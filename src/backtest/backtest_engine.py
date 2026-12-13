@@ -13,6 +13,7 @@ from common.util.datetime_util import format_date, format_dt, get_current_dt
 from common.util.logger_util import Logger, LogLevel
 from evaluator.evaluator import SystemEvaluator
 from indicator.indicator_types import Indicator
+from mail.stub_email_service import StubEmailService
 from portfolio.portfolio import Portfolio
 from portfolio.snapshot.snapshot_collector import SnapshotCollector
 from storage.client.storage_client import ClientType, FileType, StorageClient
@@ -118,6 +119,7 @@ class BacktestEngine:
             broker_service=BrokerService(self.stub_broker_client, logger=self.logger),
             strategy=self.strategy,
             storage_service=self.stub_storage_service,
+            email_service=StubEmailService(),
             logger=self.logger,
         )
         print(
