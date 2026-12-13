@@ -1,0 +1,8 @@
+**
+!requirements.txt
+!pyproject.toml
+!scripts/
+!scripts/run_trading_system.py
+!src/
+!src/**/
+!src/**/*.py
