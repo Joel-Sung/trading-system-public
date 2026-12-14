@@ -10,9 +10,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt pyproject.toml ./
-# The editable Git entries refer to the public checkout and an unrelated private
-# package. Install this checkout below instead of fetching either repository.
-RUN sed '/^-e git+https:\/\/github.com\/Joel-Sung\/trading-system-\(private\|public\)\.git@/d' requirements.txt > /tmp/requirements.txt \
+RUN sed '/^-e /d' requirements.txt > /tmp/requirements.txt \
     && pip install --no-cache-dir -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
 

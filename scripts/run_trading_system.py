@@ -44,18 +44,6 @@ def parse_strategy_name(raw: str) -> str:
     return name
 
 
-def prompt_strategy_name() -> str:
-    print(DIVIDER)
-    print("Enter strategy option:")
-    for i, name in enumerate(STRATEGIES, start=1):
-        print(f"  [{i}] {name}")
-    while True:
-        name = resolve_strategy_name(input("Strategy number or name: "))
-        if name is not None:
-            return name
-        print(f"Please enter a number between 1 and {len(STRATEGIES)} or a name.")
-
-
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Run the trading engine once on the latest bars."
@@ -63,19 +51,26 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--strategy",
         type=parse_strategy_name,
-        help=f"Strategy to run ({', '.join(STRATEGIES)}). Prompted if omitted.",
+        default=os.environ.get("STRATEGY", None),
+        help="Strategy to run. Must be defined via the STRATEGY environment variable or --strategy.",
     )
     parser.add_argument(
         "--test",
         action="store_true",
         help="Test mode: only run the trading engine on AAPL.",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.strategy is None:
+        parser.error(
+            f"no strategy given: set the STRATEGY environment variable or pass --strategy "
+            f"(choose from: {', '.join(STRATEGIES)})"
+        )
+    return args
 
 
 if __name__ == "__main__":
     args = parse_args()
-    strategy_name = args.strategy or prompt_strategy_name()
+    strategy_name = args.strategy
     strategy = STRATEGIES[strategy_name]()
 
     print(DIVIDER)

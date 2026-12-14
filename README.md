@@ -78,7 +78,10 @@ From the project root, with Docker running:
 
 ```bash
 docker build -t trading-system:local .
-docker run --rm trading-system:local --help
+
+docker run --rm --env-file .env --mount "type=bind,source=$env:USERPROFILE\.aws,target=/home/app/.aws,readonly" trading-system:local 
+docker run --rm --env-file .env trading-system:local -strategy Example
+docker run --rm --env-file .env trading-system:local -test
 ```
 
 For an actual run, supply these environment variables at runtime:
