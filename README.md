@@ -77,11 +77,9 @@ credentials and a separate S3 bucket for development.
 From the project root, with Docker running:
 
 ```bash
-docker build -t trading-system:local .
+docker build -t trading-system-public:local .
 
-docker run --rm --env-file .env --mount "type=bind,source=$env:USERPROFILE\.aws,target=/home/app/.aws,readonly" trading-system:local 
-docker run --rm --env-file .env trading-system:local -strategy Example
-docker run --rm --env-file .env trading-system:local -test
+docker run --rm --env-file .env --mount "type=bind,source=$env:USERPROFILE\.aws,target=/home/app/.aws,readonly" trading-system-public:local 
 ```
 
 For an actual run, supply these environment variables at runtime:
