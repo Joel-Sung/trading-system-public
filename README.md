@@ -1,10 +1,7 @@
 # Trading System
 
-A Python-based systematic trading and backtesting system for researching and evaluating trading strategies.
-
-The system is inspired by the position sizing, risk management, and trading principles discussed in *Trade Your Way to Financial Freedom* by Van K. Tharp.
-
-The trading strategies and models are maintained separately and are not included in this public repository.
+A Python-based trading and backtesting system. Private strategies and models
+are maintained separately.
 
 ## Setup
 
@@ -33,9 +30,7 @@ pip install -e .
 
 ### S3 storage
 
-`StorageClient` is the abstract parent of `LocalClient` and `S3Client`.
-`StorageClient.create(ClientType.S3, s3_bucket=...)` returns an `S3Client`, which
-stores CSV data in S3 using the object key as `file_name`:
+Use `S3Client` for S3 CSV storage or `ClientType.LOCAL` for local files:
 
 ```python
 from storage.client.storage_client import ClientType, StorageClient
@@ -45,44 +40,72 @@ storage.save(data, "portfolio/data.csv")
 rows = storage.load("portfolio/data.csv", mapper)
 ```
 
-`S3Client` uses boto3's default credential chain, with no hard-coded profile.
-For dev, run `aws sso login` (add `--profile <name>` and set `AWS_PROFILE=<name>`
-if you use a named SSO profile) and make sure a region is configured. The
-credentials' IAM principal needs `s3:PutObject` and `s3:GetObject` on
-the bucket's relevant object keys, plus any required KMS permissions for
-KMS-encrypted objects. `s3:ListBucket` on the bucket is also needed for S3 to
-report a missing key as not found rather than access denied. Do not commit
-credentials. Missing S3 objects and empty CSV objects load as an empty list;
-permission and other AWS errors propagate.
-
-Use `ClientType.LOCAL` (a `LocalClient`) to store files locally instead.
+S3 uses boto3's credential chain. For development, run `aws sso login` (add
+`--profile <name>` and set `AWS_PROFILE=<name>` for a named profile). Configure
+a region and the required S3 and KMS permissions; `s3:ListBucket` enables
+missing-object detection. Missing or empty objects load as an empty list.
+Do not commit credentials.
 
 ## Trading container
 
-The image packages the public `Example` strategy and runs
-`scripts/run_trading_system.py` once, then exits. The two editable Git entries
-in `requirements.txt` are excluded from the image build: the public package is
-installed from this checkout, and the separately maintained private package is
-not used by this entry point. Private strategies require their own integration.
-The build context excludes `.env`, credentials, data, logs, and virtual
-environments.
+The image runs the public `Example` strategy once and exits. Private strategies
+require separate integration. Credentials, data, and logs are excluded from the
+build context.
 
-**A run can place orders and write to S3.** `--test` only limits the ticker
-universe to AAPL; it is not a dry run. The current Tiger client uses
-`TIGER_DEMO_ACCOUNT`, including when `--test` is omitted. Use isolated demo
-credentials and a separate S3 bucket for development.
+**Runs can place orders and write to S3.** `--test` limits tickers to AAPL; it
+is not a dry run. The Tiger client uses `TIGER_DEMO_ACCOUNT`. Use isolated demo
+credentials and a separate development bucket.
 
 ### Build and run locally
 
-From the project root, with Docker running:
+From the project root, choose your shell. `-e ENV=prod` overrides `ENV=dev`
+in `.env`. The AWS mount supplies credentials to the container; the Docker
+`awslogs` driver separately needs daemon-side AWS credentials and a region.
 
-```bash
+**Windows PowerShell**
+
+```powershell
 docker build -t trading-system-public:local .
 
-docker run --rm --env-file .env --mount "type=bind,source=$env:USERPROFILE\.aws,target=/home/app/.aws,readonly" trading-system-public:local 
+docker run --rm `
+  --env-file .env -e ENV=prod `
+  --mount "type=bind,source=$env:USERPROFILE\.aws,target=/home/app/.aws,readonly" `
+  --log-driver=awslogs `
+  --log-opt awslogs-group=/ecs/eventbridge-python-job-dev `
+  trading-system-public:local --strategy Example --test
 ```
 
-For an actual run, supply these environment variables at runtime:
+**Windows Command Prompt (cmd)**
+
+```cmd
+docker build -t trading-system-public:local .
+
+docker run --rm ^
+  --env-file .env -e ENV=prod ^
+  --mount "type=bind,source=%USERPROFILE%\.aws,target=/home/app/.aws,readonly" ^
+  --log-driver=awslogs ^
+  --log-opt awslogs-region=ap-southeast-1 ^
+  --log-opt awslogs-group=trading-system-log-group ^
+  --log-opt awslogs-stream=trading-system-log-stream ^
+  trading-system-public:local --strategy Example --test
+```
+
+### Read CloudWatch logs
+
+Use the matching log group, stream, region, and profile:
+
+```bash
+aws logs get-log-events \
+  --log-group-name /ecs/eventbridge-python-job-dev \
+  --log-stream-name local-test-run \
+  --region ap-southeast-1 \
+  --profile my-dev-profile
+```
+
+### Runtime configuration
+
+`ENV=prod` logs to stdout for collection. `ENV=dev` or an unset `ENV` logs to
+`/app/logs`; use a volume to retain files. Other values are rejected. Supply:
 
 | Variable | Purpose |
 | --- | --- |
@@ -92,35 +115,42 @@ For an actual run, supply these environment variables at runtime:
 | `AWS_S3_BUCKET` | Bucket for portfolio data and backups |
 | `AWS_EMAIL` | SES-verified address used as both sender and recipient |
 | `AWS_DEFAULT_REGION` | AWS region for S3 and SES |
+| `ENV` | `dev` for file logging (default), or `prod` for stdout logging |
 
-For example, prepare an untracked `docker.env` file with those `KEY=value`
-entries and short-lived AWS credentials (`AWS_ACCESS_KEY_ID`,
-`AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` when applicable), then run:
+### Run with a local log volume
+
+Prepare an untracked `docker.env` with the required settings and short-lived AWS
+credentials (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and, when needed,
+`AWS_SESSION_TOKEN`). Docker treats quotes in env files literally. Mounted log
+directories must be writable by UID 10001.
+
+**macOS / Linux**
 
 ```bash
 docker run --rm --env-file docker.env \
   -v trading-system-logs:/app/logs \
-  trading-system:local --strategy Example --test
+  trading-system-public:local --strategy Example --test
 ```
+
+**Windows Command Prompt (cmd)**
 
 ```cmd
 docker run --rm --env-file .env ^
   -v trading-system-logs:/app/logs ^
-  trading-system:local --strategy Example --test
+  trading-system-public:local --strategy Example --test
 ```
 
-Docker's env-file format is not the same as a shell or `.env` file: quote
-characters are literal. Put the key's base64 body on one line, without PEM
-headers or footers. Protect the file and do not commit it. Alternatively, supply
-credentials through Docker environment variables; a local AWS SSO login is not
-automatically available inside the container.
+Put the private key's base64 body on one line without PEM markers. Protect env
+files and do not commit them.
 
-#### Using an AWS SSO profile locally
+### Run with an AWS SSO profile
 
-The host's AWS config and SSO login cache are not included in the image.
-Setting `AWS_PROFILE` alone therefore results in `ProfileNotFound`. Log in on
-the host, then mount its AWS configuration directory read-only into the
-container user's home. In Windows PowerShell, from the project root:
+Log in on the host and mount the AWS configuration and SSO cache. Replace the
+profile name and remove conflicting static credentials from the env file.
+Use trusted images: the mount exposes the host's AWS configuration and cache.
+The `awslogs` driver needs its own daemon-side credentials.
+
+**Windows PowerShell**
 
 ```powershell
 aws sso login --profile trading-system-profile
@@ -129,56 +159,46 @@ docker run --rm --env-file .env `
   --mount "type=bind,source=$env:USERPROFILE\.aws,target=/home/app/.aws,readonly" `
   -e AWS_PROFILE=trading-system-profile `
   -v trading-system-logs:/app/logs `
-  trading-system:local --strategy Example --test
+  trading-system-public:local --strategy Example --test
 ```
+
+**Windows Command Prompt (cmd)**
 
 ```cmd
 aws sso login --profile trading-system-profile
 
 docker run --rm --env-file .env ^
-  --mount "type=bind,source=$env:USERPROFILE\.aws,target=/home/app/.aws,readonly" ^
+  --mount "type=bind,source=%USERPROFILE%\.aws,target=/home/app/.aws,readonly" ^
   -e AWS_PROFILE=trading-system-profile ^
   -v trading-system-logs:/app/logs ^
-  trading-system:local --strategy Example --test
+  --log-driver=awslogs ^
+  --log-opt awslogs-region=ap-southeast-1 ^
+  --log-opt awslogs-group=trading-system-log-group ^
+  trading-system-public:local --strategy Example --test
 ```
 
 On macOS or Linux, use
 `--mount "type=bind,source=$HOME/.aws,target=/home/app/.aws,readonly"` instead.
-Replace the profile name with your own. The env file must still contain the
-Tiger, bucket, email, and region settings listed above; remove any conflicting
-static AWS credentials or custom AWS config/cache paths from it when using SSO.
-The mount gives the container read access to your AWS config and cached SSO
-tokens, so use it only with trusted images. Ensure Docker Desktop can access the
-host directory. If the SSO session expires or refresh fails on the read-only
-mount, log in again on the host and start a new container. No image rebuild is
-needed for these runtime options.
+If the session expires, log in again and start a new container.
 
-To check authentication without running the trading engine, use this PowerShell
-command after logging in (set the region to your AWS region):
+### Check container authentication
+
+After SSO login, check credentials in PowerShell without running the engine:
 
 ```powershell
 docker run --rm --entrypoint python `
   --mount "type=bind,source=$env:USERPROFILE\.aws,target=/home/app/.aws,readonly" `
   -e AWS_PROFILE=trading-system-profile -e AWS_DEFAULT_REGION=ap-southeast-1 `
-  trading-system:local -c 'import boto3; print(bool(boto3.Session().get_credentials().get_frozen_credentials()))'
+  trading-system-public:local -c 'import boto3; print(bool(boto3.Session().get_credentials().get_frozen_credentials()))'
 ```
 
-It prints `True` when SSO credentials are obtained; it does not test S3 or SES
-permissions.
-
-For Fargate, use the task role described below rather than mounting a local SSO
-cache or setting a local `AWS_PROFILE`.
-
-The container runs as UID 10001. Its working directory is `/app`; local log
-files are written under `/app/logs`, so mounted directories must be writable by
-that UID. The named volume above retains them after the container exits.
-Without a mount, container files are ephemeral. Omit `--strategy` only for an
-interactive run with `docker run -it`; scheduled runs must specify it.
+`True` confirms credentials are available, not that S3 or SES permissions
+work. For Fargate, use a task role instead of an SSO mount. Omit `--strategy`
+only for an interactive run with `docker run -it`; scheduled runs must specify it.
 
 ### ECR and scheduled Fargate runs
 
-Build for the task's CPU architecture and push to an existing private ECR
-repository. For example, from a Bash-compatible shell using x86-64:
+Build and push to an existing ECR repository (Bash, x86-64 example):
 
 ```bash
 REGION=ap-southeast-1
@@ -189,46 +209,15 @@ aws ecr get-login-password --region "$REGION" | docker login --username AWS --pa
 docker buildx build --platform linux/amd64 --tag "$IMAGE:1.0.0" --push .
 ```
 
-Create a Linux Fargate task definition with `awsvpc` networking, a supported
-CPU/memory combination, `X86_64` runtime architecture, the ECR image (prefer an
-immutable image digest), and a container command of `["--strategy", "Example"]`.
-Use `ARM64` and build `linux/arm64` instead if that is the selected task
-architecture. Do not create a long-running ECS service for this one-shot job.
-Set the bucket, email, and region as container environment variables. Inject the
-three Tiger values as ECS `secrets` from Secrets Manager or Systems Manager
-Parameter Store; do not put their values in the image or task definition.
-
-Configure these separate roles and prerequisites:
-
-* The **task execution role** needs ECR image-pull and CloudWatch Logs
-  permissions (the `AmazonECSTaskExecutionRolePolicy` managed policy covers
-  these), plus permission to read injected secrets and decrypt them if needed.
-* The **task role** supplies boto3 credentials: allow `s3:GetObject` and
-  `s3:PutObject` on the portfolio and backup keys, `s3:ListBucket` on the bucket,
-  `ses:SendEmail` for the verified SES identity, and any required KMS access.
-  SES sandbox restrictions also apply. Do not inject static AWS credentials.
-* Configure the `awslogs` log driver and an existing CloudWatch log group for
-  stdout/stderr. Detailed application and broker logs still go to files in
-  `/app/logs`, not CloudWatch; use a writable EFS mount there or another
-  separately configured log collection mechanism if those files must persist.
-* Select subnets and security groups with outbound access to Tiger, ECR, S3,
-  SES, CloudWatch Logs, and the configured secrets service, using NAT or
-  appropriate VPC endpoints. Fargate's default ephemeral storage and log files
-  disappear when the task stops.
-
-Create an EventBridge Scheduler schedule with an ECS `RunTask` target, the task
-definition, cluster, Fargate launch type, and network configuration. Its execution
-role must trust `scheduler.amazonaws.com` and have `ecs:RunTask` and
-`iam:PassRole` for the task and execution roles. Configure the schedule's time
-zone explicitly. The container defaults to UTC; set `TZ` (for example
-`Asia/Singapore`) if the engine's local `datetime.now()` should use a different
-time zone. Schedule only when appropriate for the market.
-
-Scheduler retries and overlapping runs can cause duplicate orders or concurrent
-portfolio writes; the application does not provide a scheduling lock. Configure
-retry limits, alerting, and operational controls to prevent overlapping runs
-and investigate failures before rerunning. Monitor Scheduler delivery failures,
-ECS task stop reasons and exit codes, and the configured logs.
+For scheduled runs, configure a Fargate task with `awsvpc`, the matching CPU
+architecture, and container command `["--strategy", "Example"]`. Set
+`ENV=prod`, bucket, email, and region; inject Tiger credentials as ECS secrets.
+Give the execution role ECR, CloudWatch, and secret access, and the task role
+the required S3, SES, and KMS permissions. Configure `awslogs` and network
+access to required services. Use EventBridge Scheduler with `ecs:RunTask` and
+`iam:PassRole`; set the schedule time zone and container `TZ` as needed.
+Retries and overlapping runs can duplicate orders or conflict on portfolio
+writes: configure controls and monitor failures before rerunning.
 
 ## Run Backtest
 
@@ -247,3 +236,11 @@ pytest -k closed_campaign               # by name
 ```
 
 If `pytest` or `python -m pytest` reports `No module named pytest`, the virtual environment is not active. Activate it (`.venv\Scripts\activate`), or call it directly with `.venv\Scripts\python.exe -m pytest`.
+
+### Check AWS identity
+
+Check the selected AWS profile:
+
+```bash
+aws sts get-caller-identity --profile trading-system-profile
+```

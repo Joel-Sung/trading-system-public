@@ -1,7 +1,9 @@
 import logging
 import os
+import sys
 from datetime import datetime
 from enum import IntEnum
+from os import PathLike
 from typing import Any
 
 from common.util.datetime_util import format_date
@@ -19,23 +21,32 @@ class Logger:
     def __init__(
         self,
         system_name: str,
-        log_file_path: str,
+        log_file_path: str | PathLike[str],
         level: int = logging.INFO,
     ):
+        environment = os.environ.get("ENV", "dev")
+        if environment not in ("dev", "prod"):
+            raise ValueError(f"Unsupported ENV {environment!r}; expected 'dev' or 'prod'")
+
+        if environment == "prod":
+            handler = logging.StreamHandler(sys.stdout)
+        else:
+            os.makedirs(os.path.dirname(log_file_path), exist_ok=True)
+            handler = logging.FileHandler(log_file_path)
+
+        handler.setLevel(level)
+        handler.setFormatter(
+            logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
+        )
+        handler.set_name("common.util.logger_util")
+
         self.logger = logging.getLogger(system_name)
         self.logger.setLevel(level)
-
-        os.makedirs(os.path.dirname(log_file_path), exist_ok=True)
-
-        file_handler = logging.FileHandler(log_file_path)
-        file_handler.setLevel(level)
-
-        formatter = logging.Formatter(
-            "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
-        )
-        file_handler.setFormatter(formatter)
-
-        self.logger.addHandler(file_handler)
+        for existing in self.logger.handlers[:]:
+            if existing.get_name() == handler.get_name():
+                self.logger.removeHandler(existing)
+                existing.close()
+        self.logger.addHandler(handler)
 
     def log(
         self,
