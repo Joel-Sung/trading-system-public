@@ -3,10 +3,12 @@ from unittest.mock import MagicMock
 
 import pandas as pd
 import pytest
+from common.types.exception import MyValueError
 from common.types.market import Action, OrderType
 from common.types.system import SystemOrder
 from common.types.ticker import Ticker
 from common.util.logger_util import LogLevel
+from indicator.indicator_types import Indicator
 from mail.email_service import EmailService
 from portfolio.portfolio import Portfolio
 from trading.handlers.broker.broker_handler import BrokerHandler
@@ -27,7 +29,15 @@ def make_engine(portfolio: Portfolio, storage_service=None) -> TradingEngine:
         MagicMock(),
         [],
         [],
-        pd.DataFrame({"ticker": [Ticker.AAPL], "close": [100.0]}),
+        pd.DataFrame(
+            {
+                "ticker": [Ticker.AAPL],
+                "open": [100.0],
+                "high": [101.0],
+                "low": [99.0],
+                "close": [100.0],
+            }
+        ),
     )
     engine.align_handler = MagicMock()
     engine.align_handler.align.return_value = portfolio
@@ -89,6 +99,110 @@ def test_run_passes_prepared_bars_to_order_handler():
         portfolio=portfolio, market_data=prepared_bars
     )
     engine.broker_service.place_orders.assert_called_once_with(expected_orders)
+
+
+def test_run_logs_all_retrieved_market_data_by_ticker():
+    engine = make_engine(Portfolio(initial_equity=10_000.0))
+    bars = pd.DataFrame(
+        {
+            "ticker": [Ticker.AAPL] * 100 + [Ticker.NVDA, None],
+            "open": [100.0] * 102,
+            "high": [101.0] * 102,
+            "low": [99.0] * 102,
+            "close": [1.123456789123] + list(range(1, 100)) + [200, 300],
+            **{f"extra_{i}": [i] * 102 for i in range(25)},
+        }
+    )
+    engine.broker_handler.get_broker_data.return_value = (MagicMock(), [], [], bars)
+    dt = datetime(2026, 1, 6)
+
+    engine.run(dt)
+
+    logs = [
+        call.kwargs
+        for call in engine.logger.log.call_args_list
+        if call.kwargs["message"] == "Retrieved market data"
+    ]
+    assert len(logs) == 3
+    for log, (ticker, ticker_bars) in zip(
+        logs, bars.groupby("ticker", sort=False, dropna=False)
+    ):
+        assert log["log_datetime"] == dt
+        assert log["log_level"] == LogLevel.INFO
+        if pd.isna(ticker):
+            assert pd.isna(log["additional_info"]["ticker"])
+        else:
+            assert log["additional_info"]["ticker"] == ticker
+        assert log["additional_info"]["bars"] == ticker_bars.to_string(
+            index=False, max_rows=None, max_cols=None, float_format=repr
+        )
+        assert "..." not in log["additional_info"]["bars"]
+    assert "1.123456789123" in logs[0]["additional_info"]["bars"]
+    assert "extra_24" in logs[0]["additional_info"]["bars"]
+    engine.strategy.prepare_data.assert_called_once_with(bars)
+
+
+def test_run_does_not_log_market_data_before_validation_failure():
+    engine = make_engine(Portfolio(initial_equity=10_000.0))
+    bars = pd.DataFrame({"close": [100.0]})
+    engine.broker_handler.get_broker_data.return_value = (MagicMock(), [], [], bars)
+
+    with pytest.raises(MyValueError, match="Market data is missing required columns"):
+        engine.run(datetime(2026, 1, 6))
+
+    assert not any(
+        call.kwargs["message"].startswith("Retrieved market data")
+        for call in engine.logger.log.call_args_list
+    )
+    engine.strategy.prepare_data.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "missing_col",
+    [Indicator.TICKER, Indicator.OPEN, Indicator.HIGH, Indicator.LOW, Indicator.CLOSE],
+)
+def test_run_rejects_missing_market_data_column(missing_col):
+    engine = make_engine(Portfolio(initial_equity=10_000.0))
+    assets, positions, orders, bars = engine.broker_handler.get_broker_data.return_value
+    engine.broker_handler.get_broker_data.return_value = (
+        assets,
+        positions,
+        orders,
+        bars.drop(columns=missing_col),
+    )
+    dt = datetime(2026, 1, 6)
+
+    with pytest.raises(
+        MyValueError, match="Market data is missing required columns"
+    ) as raised:
+        engine.run(dt)
+
+    assert raised.value.context["missing_cols"] == [str(missing_col)]
+    assert (
+        engine.email_service.send_exception_report.call_args.args[0]
+        == "retrieve broker data"
+    )
+    assert not any(
+        call.kwargs["message"].startswith("Retrieved market data")
+        for call in engine.logger.log.call_args_list
+    )
+    engine.strategy.prepare_data.assert_not_called()
+    engine.broker_service.place_orders.assert_not_called()
+
+
+def test_run_rejects_empty_market_data_without_columns():
+    engine = make_engine(Portfolio(initial_equity=10_000.0))
+    engine.broker_handler.get_broker_data.return_value = (
+        MagicMock(),
+        [],
+        [],
+        pd.DataFrame(),
+    )
+
+    with pytest.raises(MyValueError, match="Market data is missing required columns"):
+        engine.run(datetime(2026, 1, 6))
+
+    engine.strategy.prepare_data.assert_not_called()
 
 
 @pytest.mark.parametrize(

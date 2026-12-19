@@ -1,6 +1,7 @@
 import math
 
 import pandas as pd
+
 from broker.broker_service import BrokerService
 from common.types.market import MarketPosition, TradeType
 from common.util.data_util import get_ticker_latest_bar
@@ -39,8 +40,8 @@ class CamAlignmentHandler:
                     source="CamAlignmentHandler",
                     log_datetime=bar_datetime,
                     log_level=LogLevel.ERROR,
-                    message="No market data found for ticker",
-                    additional_info={"ticker": position.ticker},
+                    message="Skipped ticker alignment because market data was not retrieved",
+                    additional_info={"ticker": campaign.ticker},
                 )
                 continue
 
@@ -138,6 +139,16 @@ class CamAlignmentHandler:
                 continue
 
             latest_bar = get_ticker_latest_bar(market_data, campaign.ticker)
+            if latest_bar.empty:
+                self.logger.log(
+                    source="CamAlignmentHandler",
+                    log_datetime=bar_datetime,
+                    log_level=LogLevel.ERROR,
+                    message="Skipped ticker alignment because market data was not retrieved",
+                    additional_info={"ticker": campaign.ticker},
+                )
+                continue
+
             if math.isclose(campaign.total_qty, 0, abs_tol=1e-9):
                 portfolio.cancel_unfilled_campaign(campaign=campaign)
                 self.logger.log(

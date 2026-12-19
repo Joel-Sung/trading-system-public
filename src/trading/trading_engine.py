@@ -5,8 +5,11 @@ from contextlib import contextmanager
 from datetime import datetime
 
 from broker.broker_service import BrokerService
+from common.types.exception import MyValueError
 from common.types.market import MarketBarPeriod
+from common.util.data_util import is_market_data_valid
 from common.util.logger_util import Logger, LogLevel
+from indicator.indicator_types import Indicator
 from mail.email_service import EmailService
 from portfolio.portfolio import Portfolio
 from storage.storage_service import StorageService
@@ -93,6 +96,12 @@ class TradingEngine:
 
         with self._step("retrieve broker data", dt):
             assets, positions, orders, bars = self.broker_handler.get_broker_data(dt)
+            if not is_market_data_valid(bars):
+                raise MyValueError(
+                    "Market data is missing required columns",
+                    columns=list(bars.columns),
+                )
+
             self.logger.log(
                 source="TradingEngine",
                 log_datetime=dt,
@@ -105,6 +114,25 @@ class TradingEngine:
                     "bars count": len(bars),
                 },
             )
+
+            for ticker, ticker_bars in bars.groupby(
+                Indicator.TICKER, sort=False, dropna=False
+            ):
+                latest = ticker_bars.sort_values(
+                    Indicator.DATETIME, kind="stable"
+                ).iloc[-1]
+                self.logger.log(
+                    source="TradingEngine",
+                    log_datetime=dt,
+                    log_level=LogLevel.INFO,
+                    message=(
+                        f"Latest bar: ticker={ticker} "
+                        f"open={latest[Indicator.OPEN]!r} "
+                        f"high={latest[Indicator.HIGH]!r} "
+                        f"low={latest[Indicator.LOW]!r} "
+                        f"close={latest[Indicator.CLOSE]!r}"
+                    ),
+                )
 
         with self._step("prepare market data", dt):
             market_data = self.strategy.prepare_data(bars)

@@ -1,6 +1,7 @@
 from datetime import datetime
 
 import pytest
+
 from common.types.market import TradeType
 from common.types.ticker import Ticker
 from common.util.logger_util import Logger

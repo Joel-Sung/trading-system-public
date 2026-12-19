@@ -2,12 +2,13 @@ import argparse
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 from broker.broker_service import BrokerService
 from broker.client.tiger_client import TigerClient
 from common.types.ticker import Ticker
 from common.util.datetime_util import format_dt, get_current_dt
 from common.util.logger_util import Logger
-from dotenv import load_dotenv
 from mail.client.email_client import EmailClient, EmailClientType
 from mail.email_service import EmailService
 from storage.client.storage_client import ClientType, StorageClient
@@ -73,7 +74,6 @@ if __name__ == "__main__":
     strategy_name = args.strategy
     strategy = STRATEGIES[strategy_name]()
 
-    print(DIVIDER)
     print(f"Running trading engine with strategy: {strategy_name}")
     if args.test:
         print(f"Test mode: tickers limited to {', '.join(TEST_TICKER_FILTER)}")

@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from typing import TypeVar
 
 import pandas as pd
+
 from broker.client.broker_client import BrokerClient
 from common.types.exception import MyValueError
 from common.types.market import (

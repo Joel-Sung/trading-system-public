@@ -1,4 +1,5 @@
 import pandas as pd
+
 from common.types.exception import MyValueError
 from common.types.sector import Sector
 from common.types.ticker import Ticker
@@ -12,11 +13,7 @@ def does_df_contain_cols(df: pd.DataFrame, required_cols: list[str]) -> bool:
     return True
 
 
-def format_market_data(market_data: pd.DataFrame) -> pd.DataFrame:
-    """
-    The single place where raw market data is validated, converted and sorted.
-    Returns a new frame sorted by datetime, the input is left untouched.
-    """
+def is_market_data_valid(market_data: pd.DataFrame) -> bool:
     required_cols = [
         Indicator.TICKER,
         Indicator.DATETIME,
@@ -24,15 +21,11 @@ def format_market_data(market_data: pd.DataFrame) -> pd.DataFrame:
         Indicator.HIGH,
         Indicator.LOW,
         Indicator.CLOSE,
-        Indicator.VOLUME,
     ]
-    if not does_df_contain_cols(market_data, required_cols):
-        raise MyValueError(
-            "Market data is missing essential columns",
-            required_cols=required_cols,
-            df=market_data,
-        )
+    return does_df_contain_cols(market_data, required_cols)
 
+
+def format_market_data(market_data: pd.DataFrame) -> pd.DataFrame:
     return market_data.assign(
         **{Indicator.DATETIME: pd.to_datetime(market_data[Indicator.DATETIME])}
     ).sort_values(Indicator.DATETIME, kind="stable")

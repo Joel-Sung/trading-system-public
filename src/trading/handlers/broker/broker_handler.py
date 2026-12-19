@@ -1,6 +1,7 @@
 from datetime import datetime
 
 import pandas as pd
+
 from broker.broker_service import BrokerService
 from common.types.market import (
     MarketAssets,

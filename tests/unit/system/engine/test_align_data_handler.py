@@ -285,10 +285,52 @@ class TestAlignCampaigns:
 
         assert any(
             record.levelno == logging.ERROR
-            and "No market data found for ticker. ticker: MSFT" in record.message
+            and (
+                "Skipped ticker alignment because market data was not retrieved. "
+                "ticker: MSFT"
+            )
+            in record.message
             for record in caplog.records
         )
         assert portfolio.open_trade_campaigns == []
+
+    def test_missing_market_data_does_not_close_campaign_or_cancel_pending_legs(
+        self,
+        handler: AlignHandler,
+        market_data: pd.DataFrame,
+        add_leg,
+        caplog: pytest.LogCaptureFixture,
+    ):
+        portfolio = Portfolio(initial_equity=10_000.0)
+        filled_leg = add_leg(
+            portfolio,
+            Ticker.MSFT,
+            qty=10.0,
+        )
+        pending_leg = portfolio.create_pending_leg(
+            ticker=Ticker.MSFT,
+            trade_type=TradeType.LONG,
+            order_price=110.0,
+            order_qty=5.0,
+            order_datetime=datetime(2026, 1, 5),
+            stop_price=100.0,
+        )
+
+        with caplog.at_level(logging.ERROR, logger="test"):
+            handler._align_campaigns(portfolio, [], market_data=market_data)
+
+        campaign = portfolio.get_open_campaign(Ticker.MSFT)
+        assert campaign is not None
+        assert campaign.open_legs == [filled_leg, pending_leg]
+        assert campaign.total_qty == 10.0
+        assert pending_leg.pending_qty == 5.0
+        assert portfolio.closed_trade_campaigns == []
+        assert any(
+            "Skipped ticker alignment because market data was not retrieved. "
+            "ticker: MSFT"
+            in record.message
+            for record in caplog.records
+        )
 
     def test_matching_quantity_leaves_campaign_unchanged(
         self,
