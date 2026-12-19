@@ -8,7 +8,8 @@ import pytest
 from botocore.exceptions import ClientError
 from botocore.response import StreamingBody
 from botocore.stub import Stubber
-from storage.client.storage_client import ClientType, FileType, StorageClient
+from storage.client.storage_client import ClientType, FileType
+from storage.client.storage_factory import StorageFactory
 
 
 @dataclass
@@ -41,7 +42,7 @@ def s3():
 
 
 def test_s3_saves_and_loads_csv_rows(s3, tmp_path):
-    storage = StorageClient.create(ClientType.S3, tmp_path, s3_bucket="test-bucket")
+    storage = StorageFactory.create(ClientType.S3, tmp_path, s3_bucket="test-bucket")
     content = b"name,quantity\napple,2\n"
     s3.add_response(
         "put_object",
@@ -65,7 +66,7 @@ def test_s3_saves_and_loads_csv_rows(s3, tmp_path):
 
 
 def test_s3_missing_and_empty_objects_load_as_empty(s3):
-    storage = StorageClient.create(ClientType.S3, s3_bucket="test-bucket")
+    storage = StorageFactory.create(ClientType.S3, s3_bucket="test-bucket")
     s3.add_client_error(
         "get_object",
         service_error_code="NoSuchKey",
@@ -83,7 +84,7 @@ def test_s3_missing_and_empty_objects_load_as_empty(s3):
 
 @pytest.mark.parametrize("error_code", ["AccessDenied", "NoSuchBucket"])
 def test_s3_errors_propagate(s3, error_code):
-    storage = StorageClient.create(ClientType.S3, s3_bucket="test-bucket")
+    storage = StorageFactory.create(ClientType.S3, s3_bucket="test-bucket")
     s3.add_client_error(
         "get_object",
         service_error_code=error_code,
@@ -95,11 +96,11 @@ def test_s3_errors_propagate(s3, error_code):
 
 def test_s3_requires_bucket():
     with pytest.raises(ValueError, match="bucket"):
-        StorageClient.create(ClientType.S3)
+        StorageFactory.create(ClientType.S3)
 
 
 def test_local_csv_and_txt_behavior(tmp_path):
-    storage = StorageClient.create(ClientType.LOCAL, tmp_path)
+    storage = StorageFactory.create(ClientType.LOCAL, tmp_path)
     storage.save_data([Item("apple", 2)], "nested/items.csv")
     assert storage.get_data("nested/items.csv", map_item) == [Item("apple", 2)]
     assert storage.get_data("missing.csv", map_item) == []

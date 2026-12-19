@@ -6,7 +6,8 @@ from broker.client.broker_client import BrokerClient
 from broker.client.tiger_client import TigerClient
 from common.types.market import MarketBarPeriod
 from common.types.ticker import Ticker
-from storage.client.storage_client import ClientType, StorageClient
+from storage.client.storage_client import ClientType
+from storage.client.storage_factory import StorageFactory
 
 
 def retrieve_ticker_historical_data(
@@ -49,7 +50,7 @@ def retrieve_historical_data(
 
 if __name__ == "__main__":
     data_dir = Path(__file__).resolve().parents[1] / "src" / "data"
-    storage_client = StorageClient.create(ClientType.LOCAL, local_dir=data_dir)
+    storage_client = StorageFactory.create(ClientType.LOCAL, local_dir=data_dir)
     broker = TigerClient()
 
     overwrite = False

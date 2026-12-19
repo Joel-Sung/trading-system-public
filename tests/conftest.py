@@ -6,7 +6,8 @@ from common.types.market import TradeType
 from common.types.ticker import Ticker
 from common.util.logger_util import Logger
 from portfolio.portfolio import Portfolio
-from storage.client.storage_client import ClientType, StorageClient
+from storage.client.storage_client import ClientType
+from storage.client.storage_factory import StorageFactory
 from storage.storage_service import StorageService
 from storage.stub_database_service import StubStorageService
 
@@ -42,7 +43,9 @@ def fee_broker() -> FakeFeeBroker:
 
 @pytest.fixture
 def database_service(tmp_path) -> StorageService:
-    return StorageService(StorageClient.create(ClientType.LOCAL, local_dir=tmp_path))
+    return StorageService(
+        StorageFactory.create(ClientType.LOCAL, local_dir=tmp_path)
+    )
 
 
 @pytest.fixture

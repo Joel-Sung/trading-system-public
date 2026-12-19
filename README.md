@@ -51,6 +51,8 @@ docker build -t trading-system-public:local .
 docker run --rm --env-file .env ^
   -v trading-system-logs:/app/logs ^
   trading-system-public:local --strategy Example --test
+
+docker run --rm --env-file .env trading-system-public:local --strategy Example --test
 ```
 
 4. Login to AWS SSO profile

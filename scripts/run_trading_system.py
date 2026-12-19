@@ -2,16 +2,17 @@ import argparse
 import os
 from pathlib import Path
 
-from dotenv import load_dotenv
-
 from broker.broker_service import BrokerService
 from broker.client.tiger_client import TigerClient
 from common.types.ticker import Ticker
 from common.util.datetime_util import format_dt, get_current_dt
 from common.util.logger_util import Logger
-from mail.client.email_client import EmailClient, EmailClientType
+from dotenv import load_dotenv
+from mail.client.email_client import EmailClientType
+from mail.client.email_factory import EmailFactory
 from mail.email_service import EmailService
-from storage.client.storage_client import ClientType, StorageClient
+from storage.client.storage_client import ClientType
+from storage.client.storage_factory import StorageFactory
 from storage.storage_service import StorageService
 from strategy.base_strategy import BaseStrategy
 from strategy.example_strategy import ExampleStrategy
@@ -95,7 +96,7 @@ if __name__ == "__main__":
         logger=logger,
     )
     storage_service = StorageService(
-        StorageClient.create(
+        StorageFactory.create(
             ClientType.S3,
             local_dir=data_dir,
             s3_bucket=os.environ["AWS_S3_BUCKET"],
@@ -103,7 +104,7 @@ if __name__ == "__main__":
     )
 
     email_service = EmailService(
-        EmailClient.create(EmailClientType.SES, dest_email=os.environ["AWS_EMAIL"]),
+        EmailFactory.create(EmailClientType.SES, dest_email=os.environ["AWS_EMAIL"]),
         logger=logger,
     )
 

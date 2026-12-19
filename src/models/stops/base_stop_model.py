@@ -8,7 +8,7 @@ from portfolio.leg import Leg
 
 class BaseStopModel(ABC):
     @abstractmethod
-    def get_new_stop_price(self, current_price: float, leg: Leg) -> float:
+    def _get_new_stop_price(self, current_price: float, leg: Leg) -> float:
         pass
 
     @abstractmethod

@@ -1,15 +1,31 @@
 from datetime import datetime
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from botocore.exceptions import ClientError
 from common.types.market import Action, OrderType
 from common.types.system import SystemOrder
 from common.types.ticker import Ticker
+from mail.client.email_client import EmailClientType
+from mail.client.email_factory import EmailFactory
+from mail.client.ses_client import SesClient
 from mail.email_service import EmailService
 from mail.stub_email_service import StubEmailService
 
 DT = datetime(2026, 1, 6, 9, 30)
+
+
+def test_email_factory_creates_ses_client():
+    with patch("mail.client.ses_client.boto3.client") as create_client:
+        client = EmailFactory.create(EmailClientType.SES, "user@example.com")
+
+    assert isinstance(client, SesClient)
+    create_client.assert_called_once_with("ses")
+
+
+def test_email_factory_requires_destination():
+    with pytest.raises(ValueError, match="address"):
+        EmailFactory.create(EmailClientType.SES)
 
 
 def make_orders() -> list[SystemOrder]:
