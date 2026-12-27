@@ -65,8 +65,7 @@ class TigerClient(BrokerClient):
         client_config = TigerOpenClientConfig()
         client_config.private_key = os.environ["TIGER_PRIVATE_KEY_PK1"]
         client_config.tiger_id = os.environ["TIGER_ID"]
-        client_config.account = os.environ["TIGER_DEMO_ACCOUNT"]
-        # client_config.timezone = 'US/Eastern' # Optional timezone setting
+        client_config.account = os.environ["TIGER_ACCOUNT"]
         return client_config
 
     def __init__(self):
