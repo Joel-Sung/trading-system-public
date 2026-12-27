@@ -23,12 +23,6 @@ class ExampleStopModel(BaseStopModel):
             current_price=current_price, leg=campaign.main_leg
         )
 
-        self._validate_new_stop_price(
-            new_stop_price=main_leg_new_stop,
-            current_price=current_price,
-            leg=campaign.main_leg,
-        )
-
         # Apply the same stop price to all legs
         return [main_leg_new_stop for _ in campaign.open_legs]
 

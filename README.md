@@ -25,7 +25,7 @@ pip install -e .
 python -m venv .venv
 .venv\Scripts\activate
 cd scripts
-py run_trading_system.py --test --strategy Example
+py run_trading_system.py --strategy Example --test 
 ```
 
 ## 3. Login to AWS SSO profile

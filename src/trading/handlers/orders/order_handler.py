@@ -1,7 +1,9 @@
 from datetime import datetime
 
 import pandas as pd
+
 from broker.client.broker_client import BrokerClient
+from common.types.market import OrderType
 from common.types.system import SystemOrder
 from common.types.ticker import Ticker
 from common.util.logger_util import Logger, LogLevel
@@ -124,6 +126,10 @@ class OrderHandler:
             ticker=ticker,
             bar_data=bar_data,
         )
+
+        # Don't add to a campaign that is being exited
+        if any(order.order_type == OrderType.LMT for order in stop_orders):
+            return stop_orders
 
         pyramid_orders = self.pyramid_handler.create(
             bar_datetime=bar_datetime,

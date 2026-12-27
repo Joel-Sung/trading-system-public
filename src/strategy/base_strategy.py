@@ -1,4 +1,5 @@
 import pandas as pd
+
 from common.types.exception import MyValueError
 from common.types.mode import Mode
 from common.types.sector import Sector
