@@ -56,6 +56,34 @@ def test_run_saves_aligned_portfolio():
     engine.storage_service.save_portfolio.assert_called_once_with(portfolio)
 
 
+@pytest.mark.parametrize("test_mode", [False, True])
+def test_run_only_places_orders_outside_test_mode(test_mode):
+    engine = make_engine(Portfolio(initial_equity=10_000.0))
+    engine.test_mode = test_mode
+    engine.broker_handler.get_broker_data.return_value = (
+        MagicMock(),
+        [],
+        [],
+        pd.DataFrame(
+            {
+                Indicator.TICKER: [Ticker.AAPL],
+                Indicator.DATETIME: [datetime(2026, 1, 6)],
+                Indicator.OPEN: [100.0],
+                Indicator.HIGH: [101.0],
+                Indicator.LOW: [99.0],
+                Indicator.CLOSE: [100.0],
+            }
+        ),
+    )
+
+    engine.run(datetime(2026, 1, 6))
+
+    assert engine.broker_service.place_orders.called is not test_mode
+    messages = [call.kwargs["message"] for call in engine.logger.log.call_args_list]
+    assert ("Test mode: skipped placing system orders" in messages) is test_mode
+    assert ("Placed system orders" in messages) is not test_mode
+
+
 def test_run_saves_portfolio_that_can_be_loaded(database_service, add_leg):
     portfolio = Portfolio(initial_equity=10_000.0)
     add_leg(portfolio, Ticker.AAPL)

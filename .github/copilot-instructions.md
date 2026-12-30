@@ -4,13 +4,14 @@
 
 - Work only in this public project unless the user explicitly asks to change another project. Do not use or inspect `trading_system_private` as a source of implementation details.
 - Treat `.env`, credentials, account data, `data/`, and `logs/` as sensitive. Do not read, print, copy, or commit secrets; use `.env.example` for configuration shape.
-- `scripts/run_trading_system.py --test` is not a dry run: the engine can place broker orders and write to S3. Never launch the live entry point or other real external operations as a verification step. Prefer unit tests with stub clients.
+- `scripts/run_trading_system.py --test` is not a full dry run: it places no broker orders, but still writes to S3 and sends email. Never launch the live entry point or other real external operations as a verification step. Prefer unit tests with stub clients.
 - Keep changes surgical. Do not change functional code for a documentation-only request.
 
 ## Project map and design
 
 - This is a Python 3.11+ package using a `src/` layout. Imports use the top-level package names (for example, `from strategy.base_strategy import BaseStrategy`); pytest's import path is configured in `pyproject.toml`.
-- `scripts/run_trading_system.py` selects a strategy from `STRATEGIES` and wires clients and services into `TradingEngine`.
+- `scripts/run_trading_system.py` checks the environment, parses arguments, selects a strategy from `STRATEGIES`, then creates and runs `TradingEngine`.
+- `trading/trading_engine_factory.py` wires the logger, clients and services into `TradingEngine`.
 - The trading cycle is coordinated by `trading/trading_engine.py`: retrieve broker data, prepare data through `BaseStrategy`, load and align the portfolio, create system orders, place them through `BrokerService`, then back up and save portfolio state and send a report. Preserve these boundaries.
 - `strategy/` composes the entry, sizing, stop, pyramiding, and risk models in `models/`. `indicator/` prepares market-data indicators; `portfolio/` owns campaign/leg state; `trading/handlers/` aligns that state and creates orders.
 - `broker/`, `storage/`, and `mail/` separate service-level use cases from client adapters. Keep external API details in clients and use the existing stub clients/services in tests.

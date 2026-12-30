@@ -28,7 +28,9 @@ class TradingEngine:
         email_service: EmailService,
         logger: Logger,
         period: MarketBarPeriod = MarketBarPeriod.DAY,
+        test_mode: bool = False,
     ):
+        self.test_mode = test_mode
         self.broker_service = broker_service
         self.strategy = strategy
         self.period = period
@@ -188,12 +190,16 @@ class TradingEngine:
             )
 
         with self._step("place system orders", dt):
-            self.broker_service.place_orders(system_orders)
+            if self.test_mode:
+                message = "Test mode: skipped placing system orders"
+            else:
+                self.broker_service.place_orders(system_orders)
+                message = "Placed system orders"
             self.logger.log(
                 source="TradingEngine",
                 log_datetime=dt,
                 log_level=LogLevel.INFO,
-                message="Placed system orders",
+                message=message,
                 additional_info={"system orders count": len(system_orders)},
             )
 
