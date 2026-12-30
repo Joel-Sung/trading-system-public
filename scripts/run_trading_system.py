@@ -1,12 +1,16 @@
 import argparse
+import logging
 import os
+import traceback
+from datetime import datetime
 from pathlib import Path
 
 from broker.broker_service import BrokerService
 from broker.client.tiger_client import TigerClient
+from common.types.exception import MyValueError
 from common.types.ticker import Ticker
 from common.util.datetime_util import format_dt, get_current_dt
-from common.util.logger_util import Logger
+from common.util.logger_util import Logger, LogLevel
 from dotenv import load_dotenv
 from mail.client.email_client import EmailClientType
 from mail.client.email_factory import EmailFactory
@@ -21,8 +25,16 @@ from trading.trading_engine import TradingEngine
 STRATEGIES: dict[str, type[BaseStrategy]] = {
     "Example": ExampleStrategy,
 }
-DIVIDER = "=" * 75
 TEST_TICKER_FILTER = [Ticker.AAPL]
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+REQUIRED_ENV_VARS = (
+    "ENV",
+    "TIGER_PRIVATE_KEY_PK1",
+    "TIGER_ID",
+    "TIGER_ACCOUNT",
+    "AWS_S3_BUCKET",
+    "AWS_EMAIL",
+)
 
 
 def resolve_strategy_name(raw: str) -> str | None:
@@ -53,7 +65,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--strategy",
         type=parse_strategy_name,
-        default=os.environ.get("STRATEGY", None),
         help="Strategy to run. Must be defined via the STRATEGY environment variable or --strategy.",
     )
     parser.add_argument(
@@ -61,28 +72,35 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Test mode: only run the trading engine on AAPL.",
     )
-    args = parser.parse_args()
-    if args.strategy is None:
-        parser.error(
-            f"no strategy given: set the STRATEGY environment variable or pass --strategy "
-            f"(choose from: {', '.join(STRATEGIES)})"
+    return parser.parse_args()
+
+
+def check_required_env_vars(cli_strategy: str | None) -> None:
+    """STRATEGY is only required when --strategy is not passed."""
+    required = list(REQUIRED_ENV_VARS)
+    if cli_strategy is None:
+        required.append("STRATEGY")
+    missing = [name for name in required if not os.environ.get(name, "").strip()]
+    if missing:
+        raise MyValueError(
+            "Missing required environment variables.", missing=", ".join(missing)
         )
-    return args
 
 
-if __name__ == "__main__":
-    args = parse_args()
-    strategy_name = args.strategy
+def build_trading_engine(
+    args: argparse.Namespace, email_service: EmailService
+) -> TradingEngine:
+    strategy_name = args.strategy or resolve_strategy_name(os.environ["STRATEGY"])
+    if strategy_name is None:
+        raise MyValueError(
+            "Unknown strategy in the STRATEGY environment variable.",
+            strategy=os.environ["STRATEGY"],
+            choices=", ".join(STRATEGIES),
+        )
     strategy = STRATEGIES[strategy_name]()
 
-    print(f"Running trading engine with strategy: {strategy_name}")
-    if args.test:
-        print(f"Test mode: tickers limited to {', '.join(TEST_TICKER_FILTER)}")
-
-    project_root = Path(__file__).resolve().parents[1]
-    load_dotenv(project_root / ".env")
-    data_dir = project_root / "data" / "trading"
-    log_dir = project_root / "logs"
+    data_dir = PROJECT_ROOT / "data" / "trading"
+    log_dir = PROJECT_ROOT / "logs"
 
     logger = Logger(
         system_name="trading",
@@ -91,7 +109,11 @@ if __name__ == "__main__":
         ),
     )
     broker_service = BrokerService(
-        TigerClient(),
+        TigerClient(
+            private_key=os.environ["TIGER_PRIVATE_KEY_PK1"],
+            tiger_id=os.environ["TIGER_ID"],
+            account=os.environ["TIGER_ACCOUNT"],
+        ),
         ticker_filter=TEST_TICKER_FILTER if args.test else None,
         logger=logger,
     )
@@ -103,17 +125,64 @@ if __name__ == "__main__":
         ),
     )
 
-    email_service = EmailService(
-        EmailFactory.create(EmailClientType.SES, dest_email=os.environ["AWS_EMAIL"]),
-        logger=logger,
-    )
-
-    TradingEngine(
+    trading_engine = TradingEngine(
         broker_service=broker_service,
         strategy=strategy,
         storage_service=storage_service,
         email_service=email_service,
         logger=logger,
-    ).run()
+    )
 
-    print("Trading engine run complete.")
+    logger.log(
+        source="run_trading_system",
+        log_datetime=get_current_dt(),
+        log_level=LogLevel.INFO,
+        message="Initialized trading engine",
+        additional_info={"strategy": strategy_name},
+    )
+    if args.test:
+        logger.log(
+            source="run_trading_system",
+            log_datetime=get_current_dt(),
+            log_level=LogLevel.INFO,
+            message="Test mode enabled",
+            additional_info={"tickers": ", ".join(TEST_TICKER_FILTER)},
+        )
+
+    return trading_engine
+
+
+def main() -> None:
+    load_dotenv(PROJECT_ROOT / ".env")
+    args = parse_args()
+    check_required_env_vars(args.strategy)
+
+    email_service = EmailService(
+        EmailFactory.create(EmailClientType.SES, dest_email=os.environ["AWS_EMAIL"])
+    )
+    try:
+        trading_engine = build_trading_engine(args, email_service)
+    except Exception:
+        try:
+            email_service.send_exception_report(
+                "set up trading run", traceback.format_exc(), datetime.now()
+            )
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "Failed to send exception email report"
+            )
+        raise
+
+    # Outside the handler above: the engine already emails its own step failures.
+    trading_engine.run()
+
+    trading_engine.logger.log(
+        source="run_trading_system",
+        log_datetime=get_current_dt(),
+        log_level=LogLevel.INFO,
+        message="Trading engine run complete",
+    )
+
+
+if __name__ == "__main__":
+    main()

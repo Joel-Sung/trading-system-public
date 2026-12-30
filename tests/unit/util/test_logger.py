@@ -35,12 +35,8 @@ def test_uses_the_given_log_level(caplog, logger: Logger):
     assert caplog.records[0].levelno == logging.WARNING
 
 
-@pytest.mark.parametrize("environment", [None, "dev"])
-def test_development_logs_to_file(monkeypatch, tmp_path, environment):
-    if environment is None:
-        monkeypatch.delenv("ENV", raising=False)
-    else:
-        monkeypatch.setenv("ENV", environment)
+def test_development_logs_to_file(monkeypatch, tmp_path):
+    monkeypatch.setenv("ENV", "dev")
     log_path = tmp_path / "logs" / "test.log"
     logger = Logger("test-development-output", log_path)
 
@@ -60,7 +56,9 @@ def test_production_logs_to_stdout_without_creating_file(monkeypatch, tmp_path, 
     assert not log_path.exists()
 
 
-def test_process_environment_takes_precedence_over_dotenv(monkeypatch, tmp_path, capsys):
+def test_process_environment_takes_precedence_over_dotenv(
+    monkeypatch, tmp_path, capsys
+):
     env_file = tmp_path / ".env"
     env_file.write_text("ENV=dev\n")
     monkeypatch.setenv("ENV", "prod")
@@ -74,7 +72,9 @@ def test_process_environment_takes_precedence_over_dotenv(monkeypatch, tmp_path,
     assert not log_path.exists()
 
 
-def test_reconfiguring_logger_replaces_previous_destination(monkeypatch, tmp_path, capsys):
+def test_reconfiguring_logger_replaces_previous_destination(
+    monkeypatch, tmp_path, capsys
+):
     log_path = tmp_path / "logs" / "test.log"
     monkeypatch.setenv("ENV", "dev")
     Logger("test-switch-output", log_path)
@@ -88,8 +88,21 @@ def test_reconfiguring_logger_replaces_previous_destination(monkeypatch, tmp_pat
     assert "Started" not in log_path.read_text()
 
 
-def test_invalid_environment_is_rejected(monkeypatch, tmp_path):
-    monkeypatch.setenv("ENV", "production")
+@pytest.mark.parametrize("environment", [None, "production"])
+def test_missing_or_invalid_environment_is_rejected(monkeypatch, tmp_path, environment):
+    if environment is None:
+        monkeypatch.delenv("ENV")
+    else:
+        monkeypatch.setenv("ENV", environment)
 
     with pytest.raises(ValueError, match="Unsupported ENV"):
         Logger("test-invalid-environment", tmp_path / "test.log")
+
+
+def test_log_file_path_is_only_required_in_development(monkeypatch):
+    monkeypatch.setenv("ENV", "prod")
+    Logger("test-no-path")
+
+    monkeypatch.setenv("ENV", "dev")
+    with pytest.raises(ValueError, match="log file path is required"):
+        Logger("test-no-path")

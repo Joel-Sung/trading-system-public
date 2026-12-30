@@ -1,7 +1,6 @@
 from datetime import datetime
 
 import pytest
-
 from common.types.market import TradeType
 from common.types.ticker import Ticker
 from common.util.logger_util import Logger
@@ -10,6 +9,11 @@ from storage.client.storage_client import ClientType
 from storage.client.storage_factory import StorageFactory
 from storage.storage_service import StorageService
 from storage.stub_database_service import StubStorageService
+
+
+@pytest.fixture(autouse=True)
+def dev_environment(monkeypatch):
+    monkeypatch.setenv("ENV", "dev")
 
 
 @pytest.fixture
@@ -43,9 +47,7 @@ def fee_broker() -> FakeFeeBroker:
 
 @pytest.fixture
 def database_service(tmp_path) -> StorageService:
-    return StorageService(
-        StorageFactory.create(ClientType.LOCAL, local_dir=tmp_path)
-    )
+    return StorageService(StorageFactory.create(ClientType.LOCAL, local_dir=tmp_path))
 
 
 @pytest.fixture

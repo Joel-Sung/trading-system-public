@@ -13,7 +13,7 @@ class EmailService:
     Owns the content of the emails so that EmailClient only exposes a basic send call.
     """
 
-    def __init__(self, email_client: EmailClient, logger: Logger):
+    def __init__(self, email_client: EmailClient, logger: Logger | None = None):
         self.email_client = email_client
         self.logger = logger
 

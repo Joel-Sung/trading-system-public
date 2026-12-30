@@ -5,6 +5,17 @@ from functools import wraps
 from typing import ParamSpec, TypeVar
 
 import pandas as pd
+from broker.client.broker_client import BrokerClient
+from common.types.exception import APIRateLimitExceededError
+from common.types.market import (
+    Action,
+    MarketAssets,
+    MarketBarPeriod,
+    MarketOrder,
+    MarketPosition,
+    TradeType,
+)
+from common.types.ticker import Ticker
 from dotenv import load_dotenv
 from tigeropen.common.consts import BarPeriod
 from tigeropen.common.exceptions import ApiException
@@ -27,18 +38,6 @@ from tigeropen.trade.trade_client import (
     TradeClient,
 )
 
-from broker.client.broker_client import BrokerClient
-from common.types.exception import APIRateLimitExceededError
-from common.types.market import (
-    Action,
-    MarketAssets,
-    MarketBarPeriod,
-    MarketOrder,
-    MarketPosition,
-    TradeType,
-)
-from common.types.ticker import Ticker
-
 P = ParamSpec("P")
 R = TypeVar("R")
 
@@ -60,16 +59,11 @@ def _raises_rate_limit_error(func: Callable[P, R]) -> Callable[P, R]:
 
 
 class TigerClient(BrokerClient):
-    def _get_client_config(self):
-        load_dotenv()
+    def __init__(self, private_key: str, tiger_id: str, account: str):
         client_config = TigerOpenClientConfig()
-        client_config.private_key = os.environ["TIGER_PRIVATE_KEY_PK1"]
-        client_config.tiger_id = os.environ["TIGER_ID"]
-        client_config.account = os.environ["TIGER_ACCOUNT"]
-        return client_config
-
-    def __init__(self):
-        client_config = self._get_client_config()
+        client_config.private_key = private_key
+        client_config.tiger_id = tiger_id
+        client_config.account = account
 
         self.quote_client = QuoteClient(client_config=client_config)
         self.trade_client = TradeClient(client_config=client_config)
@@ -324,7 +318,12 @@ class TigerClient(BrokerClient):
 
 
 if __name__ == "__main__":
-    client = TigerClient()
+    load_dotenv()
+    client = TigerClient(
+        private_key=os.environ["TIGER_PRIVATE_KEY_PK1"],
+        tiger_id=os.environ["TIGER_ID"],
+        account=os.environ["TIGER_ACCOUNT"],
+    )
     client.place_limit_stop_order(
         ticker="AAPL",
         quantity=2,

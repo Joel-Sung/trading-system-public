@@ -1,9 +1,11 @@
+import os
 from datetime import datetime
 from pathlib import Path
 
 from backtest.backtest_engine import BacktestEngine
 from broker.client.tiger_client import TigerClient
 from common.types.ticker import Ticker
+from dotenv import load_dotenv
 from portfolio.portfolio import Portfolio
 from storage.client.storage_client import ClientType
 from storage.client.storage_factory import StorageFactory
@@ -91,7 +93,12 @@ if __name__ == "__main__":
 
     start_date = datetime(start_year, 1, 1)
 
-    broker = TigerClient()
+    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+    broker = TigerClient(
+        private_key=os.environ["TIGER_PRIVATE_KEY_PK1"],
+        tiger_id=os.environ["TIGER_ID"],
+        account=os.environ["TIGER_ACCOUNT"],
+    )
 
     data_dir = Path(__file__).resolve().parents[1] / "data" / "backtest"
     storage_client = StorageFactory.create(ClientType.LOCAL, local_dir=data_dir)

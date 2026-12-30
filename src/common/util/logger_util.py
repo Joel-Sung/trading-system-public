@@ -3,9 +3,9 @@ import os
 import sys
 from datetime import datetime
 from enum import IntEnum
-from os import PathLike
 from typing import Any
 
+from common.types.exception import MyValueError
 from common.util.datetime_util import format_date
 
 
@@ -21,16 +21,20 @@ class Logger:
     def __init__(
         self,
         system_name: str,
-        log_file_path: str | PathLike[str],
+        log_file_path: str | None = None,
         level: int = logging.INFO,
     ):
-        environment = os.environ.get("ENV", "dev")
+        environment = os.environ.get("ENV")
         if environment not in ("dev", "prod"):
-            raise ValueError(f"Unsupported ENV {environment!r}; expected 'dev' or 'prod'")
+            raise MyValueError(
+                f"Unsupported ENV {environment!r}; expected 'dev' or 'prod'"
+            )
 
         if environment == "prod":
             handler = logging.StreamHandler(sys.stdout)
         else:
+            if not log_file_path:
+                raise MyValueError("A log file path is required when ENV is 'dev'.")
             os.makedirs(os.path.dirname(log_file_path), exist_ok=True)
             handler = logging.FileHandler(log_file_path)
 
